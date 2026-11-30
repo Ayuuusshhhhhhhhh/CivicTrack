@@ -33,16 +33,20 @@ CivicTrack/
 │       └── utils/          ApiError, response helpers
 └── client/
     └── src/
-        ├── main.tsx, App.tsx
-        ├── styles/         design tokens (Tailwind v4 @theme)
-        ├── lib/            axios instance, cn(), formatters
+        ├── main.tsx        providers (Toast → Auth) + RouterProvider
+        ├── styles/         design tokens (Tailwind v4 @theme) + marketing utilities
+        ├── lib/            axios instance + interceptors, token storage, cn()
+        ├── context/        AuthProvider / auth-context, ToastProvider / toast-context
+        ├── hooks/          useInView, useScrolled, useCountUp, usePrefersReducedMotion, useDocumentMeta
+        ├── routes/         router.tsx (route table), guards.tsx (RequireAuth, GuestOnly)
         ├── components/
-        │   ├── ui/         Button, Input, Badge, Card, Dialog, Toast, Skeleton…
-        │   └── layout/     MarketingLayout, DashboardLayout, Sidebar
-        ├── features/       auth, complaints, admin (API calls, hooks, components)
-        ├── pages/          route-level screens
-        ├── routes/         router config, ProtectedRoute, RoleRoute
-        └── types/          shared TypeScript types
+        │   ├── ui/         Button, FormField, FormAlert, Logo, StatusBadge, Spinner, Container
+        │   ├── layout/     AuthLayout, SkipLink
+        │   └── landing/    Navbar, hero/*, ProblemSection, HowItWorks, Features,
+        │                   ProductPreview, About, FinalCta, Footer, Reveal, SpotlightCard
+        ├── features/auth/  authApi.ts (API calls), validation.ts (mirrors server rules)
+        ├── pages/          Landing, Login, Register, Workspace (temporary), NotFound
+        └── types/          auth + complaint vocabularies (mirror the server constants)
 ```
 
 ## Key decisions
@@ -203,6 +207,60 @@ No multi-document transaction is needed.
   `civictrack_smoke` database and `civictrack-smoke` Cloudinary folder. One server is normal,
   one has Cloudinary disabled, one has a wrong secret. Both are wiped before and after, so
   the real database and its ID counter are never touched.
+
+## Frontend (Phase 4)
+
+### Two themes
+
+The landing, auth and 404 pages use a dark theme: `ink-*` surfaces with teal, cyan and
+indigo `glow-*` accents. The product app uses the light Phase 1 tokens, and the
+temporary workspace page already does. `useDocumentMeta(title, theme)` sets
+`data-theme` on `<html>`, so the browser's background and form controls match each page.
+
+### Routes
+
+| Path                                               | Guard                      | Page                            |
+| -------------------------------------------------- | -------------------------- | ------------------------------- |
+| `/`                                                | –                          | Landing (eagerly bundled)       |
+| `/login`, `/register`                              | `GuestOnly`                | Auth forms (lazy)               |
+| `/dashboard`, `/dashboard/complaints/:complaintId` | `RequireAuth role=citizen` | Workspace (Phase 5 replaces it) |
+| `/admin`                                           | `RequireAuth role=admin`   | Workspace (Phase 6 replaces it) |
+| `*`                                                | –                          | 404                             |
+
+### Auth state on the client
+
+- **Startup:** `AuthProvider` starts in `loading` if a token is stored and calls
+  `GET /auth/me`. The role comes from that response; the token itself is never decoded
+  in the browser. Without a token it starts as `anonymous`.
+- **`RequireAuth`:**
+  - shows a spinner while `loading`, so the login page never flashes
+  - sends anonymous users to `/login` with `state.from`
+  - sends a user with the wrong role to their own home
+- **`GuestOnly`** is the only place that redirects after login or registration. It sends the
+  user back to `state.from` if their role may open it, otherwise to `HOME_BY_ROLE`. The
+  forms only update auth state, so there's no race between two redirects.
+- **Session expiry:** the Axios interceptor clears the token on a 401 for any request that
+  carried one, then fires `civictrack:unauthorized`. The provider resets to `anonymous`
+  and shows a toast, and the guards redirect to `/login`.
+
+### Motion (CSS only, no animation library)
+
+- **Entrances:** `animate-rise-in` with inline `animationDelay` staggers.
+- **Ambient loops:** `float`, `drift`, `pulse-ring` and `dash`, each 2.6–18 s and limited
+  to transform and opacity.
+- **Scroll reveals:** `<Reveal>` uses `useInView` (an IntersectionObserver that fires once)
+  to toggle `data-revealed`, and the `reveal` utility does the transition.
+- **Reduced motion:** the `prefers-reduced-motion` media query stops all loops and shows
+  revealed content immediately. `useCountUp` jumps straight to its final value.
+
+### Dev verification scripts (`client/scripts/`)
+
+These need the dev servers running and use a local Chrome, with no dependencies:
+
+- `browser-check.mjs`: screenshots at 1440, 1024, 768 and 390px, plus a log of console errors.
+- `e2e-check.mjs`: real register, login and logout, the route guards, token persistence,
+  the mobile menu and keyboard behaviour. It creates one `e2e-*@example.test` citizen and
+  deletes it afterwards.
 
 ## Extensibility for later versions
 

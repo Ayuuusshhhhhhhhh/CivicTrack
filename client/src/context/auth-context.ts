@@ -1,0 +1,39 @@
+import { createContext, useContext } from 'react';
+import type { LoginPayload, RegisterPayload, Role, User } from '@/types/auth';
+
+/**
+ * Auth state machine:
+ *   loading        a token exists and GET /auth/me is in flight
+ *   authenticated  the server confirmed the user (role comes from /me)
+ *   anonymous      no token, or the server rejected it
+ */
+export type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
+
+export interface AuthContextValue {
+  status: AuthStatus;
+  user: User | null;
+  login: (payload: LoginPayload) => Promise<User>;
+  register: (payload: RegisterPayload) => Promise<User>;
+  logout: () => void;
+}
+
+export const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
+  return ctx;
+}
+
+/** Where each role lands after signing in. */
+export const HOME_BY_ROLE: Record<Role, string> = {
+  citizen: '/dashboard',
+  admin: '/admin',
+};
+
+/** Is `path` a page this role may open? Used to honour "return to" redirects. */
+export function canAccessPath(role: Role, path: string): boolean {
+  if (path === '/admin' || path.startsWith('/admin/')) return role === 'admin';
+  if (path === '/dashboard' || path.startsWith('/dashboard/')) return role === 'citizen';
+  return true;
+}

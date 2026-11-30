@@ -54,12 +54,41 @@
   --shadow-elevated: 0 4px 6px -2px rgb(15 29 61 / 0.05), 0 12px 24px -6px rgb(15 29 61 / 0.1);
   --shadow-overlay: 0 8px 16px -4px rgb(15 29 61 / 0.08), 0 24px 48px -12px rgb(15 29 61 / 0.18);
 
+  /* Dark marketing surfaces (landing + auth). The product app stays light. */
+  --color-ink-950: #04060c; /* page background */
+  --color-ink-900: #070b15;
+  --color-ink-850: #0a1020;
+  --color-ink-800: #0e1629; /* raised panels */
+  --color-ink-700: #17213a; /* borders on dark */
+  --color-ink-600: #243050;
+
+  /* Accent light. Teal and cyan carry the brand; indigo is used sparingly. */
+  --color-glow-teal: #2dd4bf;
+  --color-glow-cyan: #22d3ee;
+  --color-glow-indigo: #818cf8;
+
+  /* Display type: same Inter family. With font-optical-sizing:auto the
+     browser switches to Inter's tighter "display" cut at large sizes. */
+  --font-display: var(--font-sans);
+
   /* Motion: short and calm; nothing bounces. */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-fade-in: fade-in 160ms var(--ease-out-soft);
   --animate-scale-in: scale-in 180ms var(--ease-out-soft);
   --animate-slide-up: slide-up 220ms var(--ease-out-soft);
+
+  /* Marketing motion. Entrances run once; ambient loops are slow (6–18 s)
+     so they read as "alive", never as movement that pulls the eye. */
+  --animate-rise-in: rise-in 1000ms var(--ease-out-expo) both;
+  --animate-float-slow: float 7s ease-in-out infinite;
+  --animate-float-slower: float 9s ease-in-out infinite;
+  --animate-drift: drift 18s ease-in-out infinite alternate;
+  --animate-pulse-ring: pulse-ring 2.6s var(--ease-out-soft) infinite;
+  --animate-dash: dash 3.2s linear infinite;
+  --animate-caret: caret 1.1s steps(1) infinite;
+  --animate-sheen: sheen 7s ease-in-out infinite;
 
   @keyframes fade-in {
     from {
@@ -89,6 +118,150 @@
       transform: translateY(0);
     }
   }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(22px);
+      filter: blur(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+  @keyframes drift {
+    from {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    to {
+      transform: translate3d(4%, -3%, 0) scale(1.08);
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      transform: scale(0.6);
+      opacity: 0.55;
+    }
+    80%,
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+  @keyframes dash {
+    to {
+      stroke-dashoffset: -40;
+    }
+  }
+  @keyframes caret {
+    0%,
+    50% {
+      opacity: 1;
+    }
+    50.01%,
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes sheen {
+    0%,
+    60% {
+      transform: translateX(-120%) skewX(-18deg);
+    }
+    100% {
+      transform: translateX(220%) skewX(-18deg);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Reusable marketing utilities                                        */
+/* ------------------------------------------------------------------ */
+
+/* Frosted glass panel on dark backgrounds. */
+@utility glass {
+  background-color: rgb(255 255 255 / 0.035);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.06),
+    0 20px 40px -24px rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+
+/* Brand gradient text: teal -> cyan -> soft indigo. */
+@utility text-gradient-accent {
+  background-image: linear-gradient(
+    100deg,
+    var(--color-glow-teal) 0%,
+    var(--color-glow-cyan) 45%,
+    var(--color-glow-indigo) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* Faint 56px grid that fades out towards the edges. */
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 30%, transparent 75%);
+}
+
+/* Scroll-reveal: hidden until <Reveal> sets data-revealed. Only opacity,
+   transform and filter animate, which stay on the compositor. */
+@utility reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  filter: blur(6px);
+  transition:
+    opacity 900ms var(--ease-out-expo),
+    transform 900ms var(--ease-out-expo),
+    filter 900ms var(--ease-out-expo);
+  transition-delay: var(--reveal-delay, 0ms);
+
+  &[data-revealed='true'] {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Spotlight that follows the pointer (see <SpotlightCard>). */
+@utility spotlight {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    opacity: 0;
+    transition: opacity 400ms var(--ease-out-soft);
+    background: radial-gradient(
+      420px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      rgb(45 212 191 / 0.1),
+      transparent 60%
+    );
+  }
+
+  &:hover::before {
+    opacity: 1;
+  }
 }
 
 @layer base {
@@ -97,6 +270,18 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     font-feature-settings: 'cv11', 'ss01'; /* Inter: straight-sided digits, open shapes */
+    font-optical-sizing: auto;
+  }
+
+  /* Anchor jumps (#features etc.) stop below the fixed navigation bar. */
+  [id] {
+    scroll-margin-top: 5.5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
@@ -112,14 +297,38 @@
   ::selection {
     @apply text-brand-900 bg-indigo-100;
   }
+
+  /* Dark marketing pages (set by useDocumentMeta). */
+  html[data-theme='dark'] {
+    color-scheme: dark;
+    background-color: var(--color-ink-950);
+
+    & body {
+      background-color: var(--color-ink-950);
+    }
+
+    & :focus-visible {
+      outline-color: var(--color-glow-teal);
+    }
+  }
 }
 
-/* Respect users who ask the OS for less motion. */
+/* Respect users who ask the OS for less motion: entrances jump to their
+   final state, ambient loops stop, and reveal content is shown at once. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    filter: none;
   }
 }

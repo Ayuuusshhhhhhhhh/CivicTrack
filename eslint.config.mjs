@@ -28,4 +28,15 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
+  {
+    // Dev-only Node scripts (browser checks) that live in the client folder.
+    files: ['client/scripts/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    // The route table is configuration, not a component module; editing it
+    // triggers a full reload either way, so Fast Refresh rules don't apply.
+    files: ['client/src/routes/router.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 );
