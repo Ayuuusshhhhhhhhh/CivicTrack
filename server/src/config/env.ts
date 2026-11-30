@@ -15,38 +15,68 @@ if (existsSync('.env')) {
  * Error messages name the variable but never echo its value, so secrets
  * cannot leak into logs. Cloudinary variables are added in Phase 3.
  */
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(5000),
-  CLIENT_URL: z
-    .string()
-    .default('http://localhost:5173')
-    .transform((value) =>
-      value
-        .split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean),
-    ),
+/** Empty strings (e.g. `CLOUDINARY_API_KEY=` in .env) count as "not set". */
+const optionalString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value ? value : undefined));
 
-  // Database
-  MONGODB_URI: z
-    .string({ error: 'is required' })
-    .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
-  // Used when the URI has no database name in its path; keeps data out of
-  // MongoDB's default "test" database.
-  MONGODB_DB_NAME: z.string().min(1).default('civictrack'),
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(5000),
+    CLIENT_URL: z
+      .string()
+      .default('http://localhost:5173')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean),
+      ),
 
-  // Authentication
-  JWT_SECRET: z
-    .string({ error: 'is required' })
-    .min(32, 'must be at least 32 characters (use a random 48+ byte hex string)'),
-  JWT_EXPIRES_IN: z
-    .string()
-    .regex(/^\d+[smhd]$/, 'must look like 15m, 12h or 1d')
-    .default('1d'),
-  // 12 rounds ≈ 200–300 ms per hash: slow for attackers, fine for one login.
-  BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
-});
+    // Database
+    MONGODB_URI: z
+      .string({ error: 'is required' })
+      .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
+    // Used when the URI has no database name in its path; keeps data out of
+    // MongoDB's default "test" database.
+    MONGODB_DB_NAME: z.string().min(1).default('civictrack'),
+
+    // Authentication
+    JWT_SECRET: z
+      .string({ error: 'is required' })
+      .min(32, 'must be at least 32 characters (use a random 48+ byte hex string)'),
+    JWT_EXPIRES_IN: z
+      .string()
+      .regex(/^\d+[smhd]$/, 'must look like 15m, 12h or 1d')
+      .default('1d'),
+    // 12 rounds ≈ 200–300 ms per hash: slow for attackers, fine for one login.
+    BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
+
+    // Image storage (optional). All three or none: without them the API still
+    // runs and accepts complaints without photos.
+    CLOUDINARY_CLOUD_NAME: optionalString,
+    CLOUDINARY_API_KEY: optionalString,
+    CLOUDINARY_API_SECRET: optionalString,
+    // Top-level Cloudinary folder; lets dev, smoke tests and production share
+    // one account without mixing files.
+    CLOUDINARY_FOLDER: z.string().trim().min(1).default('civictrack'),
+  })
+  .superRefine((value, ctx) => {
+    const keys = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] as const;
+    const set = keys.filter((key) => value[key]);
+    if (set.length > 0 && set.length < keys.length) {
+      for (const key of keys.filter((k) => !value[k])) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: 'is required when any CLOUDINARY_* variable is set (set all three or none)',
+        });
+      }
+    }
+  });
 
 /**
  * Print validation problems without values. Shared with standalone scripts
@@ -72,4 +102,6 @@ export const env = {
   isTest: parsed.data.NODE_ENV === 'test',
   /** Allowed CORS origins (parsed from comma-separated CLIENT_URL). */
   corsOrigins: parsed.data.CLIENT_URL,
+  /** True when all three Cloudinary credentials are present. */
+  isCloudinaryConfigured: Boolean(parsed.data.CLOUDINARY_CLOUD_NAME),
 } as const;

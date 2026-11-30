@@ -96,6 +96,114 @@ protected request ─▶ authenticate ─▶ verify JWT (HS256, iss, aud, exp)
 - **Client:** `lib/authToken.ts` stores the token, and the Axios interceptor attaches it.
   A 401 on a request that carried a token clears it and fires `civictrack:unauthorized`.
 
+## Complaints (Phase 3)
+
+### Model
+
+| Field                                                             | Notes                                                                                                                    |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `complaintId`                                                     | `CIV-2026-000001`, unique, immutable                                                                                     |
+| `citizen`                                                         | ref User, immutable, always taken from the token                                                                         |
+| `title`, `description`, `category`, `address`, `locationDetails?` | validated by zod and the schema                                                                                          |
+| `imageUrl?`, `imagePublicId?`                                     | Cloudinary `secure_url` and public ID                                                                                    |
+| `status`                                                          | `pending` / `in_progress` / `resolved` / `rejected`                                                                      |
+| `assignedDepartment`, `assignedBy`, `assignedAt`                  | department code or `null`                                                                                                |
+| `adminRemarks`, `remarksUpdatedBy`, `remarksUpdatedAt`            | current note shown to the citizen                                                                                        |
+| `statusHistory[]`                                                 | `{ fromStatus, toStatus, changedBy, changedByRole, remarks?, changedAt }`; first entry is `null → pending` at submission |
+
+Stored values are lowercase codes (`water_leakage`, `roads_infrastructure`). Labels live in
+`constants/complaints.ts` and the frontend, so renaming a label needs no migration.
+
+Indexes: `complaintId` (unique), `{citizen, createdAt}`, `{status, createdAt}`, `category`,
+`assignedDepartment`, `createdAt`.
+
+### Complaint ID generation
+
+A `counters` collection holds one document per year (`{ _id: 'complaint-2026', seq }`).
+`findOneAndUpdate({ _id }, { $inc: { seq: 1 } }, { upsert: true })` is atomic on one
+document, so concurrent requests each receive a different number. "Count + 1" would hand
+two requests the same number. Numbers may have gaps (a failed create skips one); they
+need to be unique, not contiguous. The unique index on `complaintId` is a second safety net.
+
+### Endpoints (`/api/complaints`, all require a token)
+
+| Method | Path                    | Role    | Input                                                                                          |
+| ------ | ----------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| POST   | `/`                     | citizen | JSON or multipart: `title`, `description`, `category`, `address`, `locationDetails?`, `image?` |
+| GET    | `/my`                   | citizen | `page`, `limit≤50`, `status`, `category`, `search`, `sortBy`, `order`                          |
+| GET    | `/my/:complaintId`      | citizen | own complaints only                                                                            |
+| GET    | `/`                     | admin   | the above plus `department` (or `unassigned`), `from`, `to` (date-only `to` includes that day) |
+| GET    | `/:complaintId`         | admin   | –                                                                                              |
+| PATCH  | `/:complaintId/status`  | admin   | `{ status, remarks? }`; remarks are required for `rejected`                                    |
+| PATCH  | `/:complaintId/assign`  | admin   | `{ department }`; only while open                                                              |
+| PATCH  | `/:complaintId/remarks` | admin   | `{ remarks }`                                                                                  |
+
+`/my` routes are registered before `/:complaintId`. Lists return `data.complaints` plus
+pagination `meta`. Single items return `data.complaint`.
+
+v1 has no edit or delete endpoints. Complaint records and their status history are kept permanently.
+
+### Ownership
+
+Every citizen query has `citizen: req.user.id` in its filter, so a citizen can only match
+their own complaints. A complaint owned by someone else returns the same **404** as a
+missing one, so IDs can't be probed. Responses use two allowlist serializers:
+
+- **Citizen view:** no `imagePublicId`, internal ids, or admin names. History shows `changedByRole` only.
+- **Admin view:** adds the citizen's name and email, plus who changed status, assigned, or updated remarks.
+
+### Status lifecycle
+
+```
+pending ──▶ in_progress ──▶ resolved
+   │             │
+   └──────┬──────┘
+          ▼
+       rejected          (resolved and rejected are final)
+```
+
+The rules live in one table (`STATUS_TRANSITIONS`), checked in the service. A
+disallowed move returns `409 INVALID_STATUS_TRANSITION` with the allowed next statuses.
+
+**Atomic status + history:** the write is one conditional update,
+`findOneAndUpdate({ complaintId, status: <current> }, { $set: { status }, $push: { statusHistory } })`.
+
+- A single-document update is atomic, so the status and its history entry can't diverge.
+- Including the current status in the filter is a compare-and-swap. If another admin changed
+  the status first, nothing matches and the caller gets `409 STATUS_CONFLICT`, not a
+  history entry from a stale state.
+
+No multi-document transaction is needed.
+
+### Images (Cloudinary)
+
+`POST /complaints` with an image:
+
+1. Multer reads the file into memory: 1 file, max 5 MB, `image/jpeg|png|webp`.
+2. The file's first bytes are checked for a JPEG/PNG/WebP signature. Client MIME types aren't trusted.
+3. zod validates the text fields.
+4. The complaint ID is reserved.
+5. The image is uploaded with `upload_stream` to `<CLOUDINARY_FOLDER>/complaints/<complaintId>`,
+   capped at 2000px, https only.
+6. The complaint is saved. If saving fails, the image is deleted (best effort; a failed delete is logged).
+
+| Case                                             | Response                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Cloudinary not configured (all three vars empty) | server starts; uploads return `503 IMAGE_UPLOAD_UNAVAILABLE`                   |
+| Only some vars set                               | startup fails with a clear message                                             |
+| Cloudinary rejects or times out                  | `502 IMAGE_UPLOAD_FAILED`, generic message; details logged without credentials |
+| Wrong type / fake image / too large              | `400 INVALID_FILE_TYPE` / `400` / `413 PAYLOAD_TOO_LARGE`                      |
+
+`/api/health` reports `imageUploads: enabled|disabled`.
+
+### Tests
+
+- `npm run test:smoke:cloudinary -w server`: real upload, URL and public ID checks, download, delete.
+- `npm run test:smoke:complaints -w server`: starts its own API servers on the separate
+  `civictrack_smoke` database and `civictrack-smoke` Cloudinary folder. One server is normal,
+  one has Cloudinary disabled, one has a wrong secret. Both are wiped before and after, so
+  the real database and its ID counter are never touched.
+
 ## Extensibility for later versions
 
 `statusHistory` entries and a services layer give clear hook points for email or

@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { isDatabaseConnected } from '../config/db.js';
+import { env } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { authRouter } from './auth.routes.js';
+import { complaintRouter } from './complaint.routes.js';
 
 /**
  * Root API router, mounted at /api. Each feature gets its own router file
@@ -19,6 +21,7 @@ apiRouter.get('/health', (_req, res) => {
     {
       status: dbUp ? 'ok' : 'degraded',
       database: dbUp ? 'connected' : 'disconnected',
+      imageUploads: env.isCloudinaryConfigured ? 'enabled' : 'disabled',
       uptime: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     },
@@ -27,5 +30,5 @@ apiRouter.get('/health', (_req, res) => {
 });
 
 apiRouter.use('/auth', authRouter);
-// Phase 3: apiRouter.use('/complaints', complaintRouter);
+apiRouter.use('/complaints', complaintRouter);
 // Phase 6: apiRouter.use('/admin', adminRouter);

@@ -41,3 +41,19 @@ export const registerLimiter = rateLimit({
   handler: (_req, _res, next) =>
     next(ApiError.tooManyRequests('Too many accounts created from this network. Try again later.')),
 });
+
+/**
+ * Complaint submission: 20 per hour per citizen account (falls back to IP).
+ * Must run after `authenticate` so req.user is set. Rejected submissions
+ * (validation errors, failed uploads) don't count against the user.
+ */
+export const complaintCreateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  skipFailedRequests: true,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip ?? 'unknown')),
+  handler: (_req, _res, next) =>
+    next(ApiError.tooManyRequests('You have submitted many complaints recently. Try again later.')),
+});

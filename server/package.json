@@ -11,6 +11,8 @@
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "seed:admin:prod": "node dist/scripts/seedAdmin.js",
     "test:smoke:auth": "tsx tests/smoke/auth.smoke.ts",
+    "test:smoke:cloudinary": "tsx tests/smoke/cloudinary.smoke.ts",
+    "test:smoke:complaints": "tsx tests/smoke/complaints.smoke.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -11,6 +11,11 @@ import { env } from './config/env.js';
  */
 async function main() {
   await connectDatabase();
+  console.log(
+    env.isCloudinaryConfigured
+      ? '[images] Cloudinary configured: image uploads enabled'
+      : '[images] Cloudinary not configured: image uploads disabled (complaints without photos still work)',
+  );
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {
