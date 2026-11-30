@@ -26,8 +26,12 @@ export class ApiError extends Error {
     return new ApiError(422, 'VALIDATION_ERROR', message, details);
   }
 
-  static unauthorized(message = 'Authentication required') {
-    return new ApiError(401, 'UNAUTHORIZED', message);
+  /**
+   * 401: the caller is not (or no longer) authenticated. `code` lets the
+   * client tell cases apart, e.g. TOKEN_EXPIRED -> "session expired" message.
+   */
+  static unauthorized(message = 'Authentication required', code = 'UNAUTHORIZED') {
+    return new ApiError(401, code, message);
   }
 
   static forbidden(message = 'You do not have permission to perform this action') {

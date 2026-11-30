@@ -12,7 +12,8 @@ if (existsSync('.env')) {
  * The app fails fast at startup with a readable message instead of crashing
  * later with "undefined" deep inside a request handler.
  *
- * Database, JWT and Cloudinary variables are added in Phases 2 and 3.
+ * Error messages name the variable but never echo its value, so secrets
+ * cannot leak into logs. Cloudinary variables are added in Phase 3.
  */
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -26,15 +27,42 @@ const envSchema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+
+  // Database
+  MONGODB_URI: z
+    .string({ error: 'is required' })
+    .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
+  // Used when the URI has no database name in its path; keeps data out of
+  // MongoDB's default "test" database.
+  MONGODB_DB_NAME: z.string().min(1).default('civictrack'),
+
+  // Authentication
+  JWT_SECRET: z
+    .string({ error: 'is required' })
+    .min(32, 'must be at least 32 characters (use a random 48+ byte hex string)'),
+  JWT_EXPIRES_IN: z
+    .string()
+    .regex(/^\d+[smhd]$/, 'must look like 15m, 12h or 1d')
+    .default('1d'),
+  // 12 rounds ≈ 200–300 ms per hash: slow for attackers, fine for one login.
+  BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
 });
+
+/**
+ * Print validation problems without values. Shared with standalone scripts
+ * (e.g. the admin seeder) so they report config errors the same way.
+ */
+export function reportEnvIssues(title: string, issues: z.core.$ZodIssue[]) {
+  console.error(title);
+  for (const issue of issues) {
+    console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
+  }
+}
 
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
-  console.error('Invalid environment configuration:');
-  for (const issue of parsed.error.issues) {
-    console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
-  }
+  reportEnvIssues('Invalid environment configuration:', parsed.error.issues);
   process.exit(1);
 }
 

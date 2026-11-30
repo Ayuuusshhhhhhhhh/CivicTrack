@@ -69,6 +69,33 @@ CivicTrack/
 { "success": false, "error": { "code": "VALIDATION_ERROR", "message": "Validation failed", "details": [] } }
 ```
 
+## Authentication (Phase 2)
+
+```
+register/login ─▶ validate(zod) ─▶ auth.service ─▶ User model (bcrypt pre-save)
+                                         └─▶ signAccessToken() ─▶ { user, token }
+
+protected request ─▶ authenticate ─▶ verify JWT (HS256, iss, aud, exp)
+                                 └─▶ load user from DB ─▶ req.user ─▶ authorize('admin')?
+```
+
+- **Registration always creates a citizen.** zod strips unknown body keys (including `role`),
+  and the service also sets `role: 'citizen'` explicitly.
+- **Admins come only from `npm run seed:admin`.** It refuses to promote an existing citizen,
+  which blocks an attack where someone pre-registers the admin email.
+- **Role comes from the database on each request,** not from the token. Deleting a user or
+  changing a role takes effect immediately. The cost is one indexed query per request.
+- **Login doesn't reveal which emails exist.** Unknown emails still run a bcrypt compare
+  against a dummy hash, and both failure cases return the same message.
+- **Error codes:** `MISSING_TOKEN`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `USER_NOT_FOUND`
+  (401); `FORBIDDEN` (403); `INVALID_CREDENTIALS` (401); `CONFLICT` (409);
+  `VALIDATION_ERROR` (422); `TOO_MANY_REQUESTS` (429).
+- **Rate limits:** login allows 10 failed attempts per 15 min per IP + email; registration
+  allows 10 per hour per IP. Both sit on top of the global 500 per 15 min. The counters are
+  in memory, so they need a shared store (e.g. Redis) when running more than one instance.
+- **Client:** `lib/authToken.ts` stores the token, and the Axios interceptor attaches it.
+  A 401 on a request that carried a token clears it and fires `civictrack:unauthorized`.
+
 ## Extensibility for later versions
 
 `statusHistory` entries and a services layer give clear hook points for email or

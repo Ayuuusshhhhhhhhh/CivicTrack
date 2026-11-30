@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn';
 
 interface Health {
   status: string;
+  database: string;
   uptime: number;
   timestamp: string;
 }
@@ -183,6 +184,8 @@ export default function App() {
                   <dl className="grid grid-cols-2 gap-y-2 text-sm">
                     <dt className="text-slate-500">Status</dt>
                     <dd className="text-right font-mono text-slate-900">{check.data.status}</dd>
+                    <dt className="text-slate-500">Database</dt>
+                    <dd className="text-right font-mono text-slate-900">{check.data.database}</dd>
                     <dt className="text-slate-500">Latency</dt>
                     <dd className="text-right font-mono text-slate-900">{check.latencyMs} ms</dd>
                     <dt className="text-slate-500">Server uptime</dt>

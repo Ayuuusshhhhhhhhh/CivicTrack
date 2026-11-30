@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { isDatabaseConnected } from '../config/db.js';
 import { sendSuccess } from '../utils/apiResponse.js';
+import { authRouter } from './auth.routes.js';
 
 /**
  * Root API router, mounted at /api. Each feature gets its own router file
@@ -8,14 +10,22 @@ import { sendSuccess } from '../utils/apiResponse.js';
  */
 export const apiRouter = Router();
 
+// Reports database status too. If MongoDB drops after startup, returning 503
+// lets the hosting platform's health check notice.
 apiRouter.get('/health', (_req, res) => {
-  sendSuccess(res, {
-    status: 'ok',
-    uptime: Math.round(process.uptime()),
-    timestamp: new Date().toISOString(),
-  });
+  const dbUp = isDatabaseConnected();
+  sendSuccess(
+    res,
+    {
+      status: dbUp ? 'ok' : 'degraded',
+      database: dbUp ? 'connected' : 'disconnected',
+      uptime: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    },
+    { status: dbUp ? 200 : 503 },
+  );
 });
 
-// Phase 2: apiRouter.use('/auth', authRouter);
+apiRouter.use('/auth', authRouter);
 // Phase 3: apiRouter.use('/complaints', complaintRouter);
 // Phase 6: apiRouter.use('/admin', adminRouter);
