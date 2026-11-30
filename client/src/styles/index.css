@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+
+/*
+ * CivicTrack design tokens (Tailwind v4, CSS-first config).
+ *
+ * Every value declared in @theme becomes both a CSS variable and a Tailwind
+ * utility, e.g. --color-brand-900 -> bg-brand-900 / text-brand-900.
+ * Components use these tokens only, never raw hex values, so the
+ * visual identity can be adjusted in one place.
+ *
+ * Palette roles:
+ *   brand   deep civic navy   primary surfaces, primary buttons, sidebar
+ *   indigo  Tailwind default   secondary actions, links, focus rings, charts
+ *   teal    Tailwind default   accent: highlights, success-adjacent moments
+ *   slate   Tailwind default   text, borders, neutral backgrounds
+ */
+@theme {
+  /* Typography */
+  --font-sans:
+    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, Consolas, monospace;
+
+  /* Primary: deep civic navy */
+  --color-brand-50: #f2f5fb;
+  --color-brand-100: #e2e9f5;
+  --color-brand-200: #c8d5eb;
+  --color-brand-300: #a0b5da;
+  --color-brand-400: #728dc4;
+  --color-brand-500: #526daf;
+  --color-brand-600: #3f5594;
+  --color-brand-700: #344578;
+  --color-brand-800: #253259;
+  --color-brand-900: #0f1d3d;
+  --color-brand-950: #0b1530;
+
+  /* App surfaces */
+  --color-canvas: #f7f8fa; /* page background: light neutral, slightly cool */
+  --color-surface: #ffffff; /* cards, panels, inputs */
+
+  /* Complaint status colours. One semantic name per status so badges,
+     charts and timelines always agree. */
+  --color-status-pending: #b45309; /* amber-700: passes AA on amber-50 */
+  --color-status-pending-bg: #fffbeb;
+  --color-status-progress: #4338ca; /* indigo-700 */
+  --color-status-progress-bg: #eef2ff;
+  --color-status-resolved: #047857; /* emerald-700 */
+  --color-status-resolved-bg: #ecfdf5;
+  --color-status-rejected: #be123c; /* rose-700 */
+  --color-status-rejected-bg: #fff1f2;
+
+  /* Elevation: soft, layered shadows in the Linear/Stripe style. */
+  --shadow-xs: 0 1px 2px 0 rgb(15 29 61 / 0.05);
+  --shadow-card: 0 1px 2px 0 rgb(15 29 61 / 0.04), 0 1px 3px 0 rgb(15 29 61 / 0.06);
+  --shadow-elevated: 0 4px 6px -2px rgb(15 29 61 / 0.05), 0 12px 24px -6px rgb(15 29 61 / 0.1);
+  --shadow-overlay: 0 8px 16px -4px rgb(15 29 61 / 0.08), 0 24px 48px -12px rgb(15 29 61 / 0.18);
+
+  /* Motion: short and calm; nothing bounces. */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-fade-in: fade-in 160ms var(--ease-out-soft);
+  --animate-scale-in: scale-in 180ms var(--ease-out-soft);
+  --animate-slide-up: slide-up 220ms var(--ease-out-soft);
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv11', 'ss01'; /* Inter: straight-sided digits, open shapes */
+  }
+
+  body {
+    @apply bg-canvas font-sans text-slate-900;
+  }
+
+  /* One visible, consistent focus style for keyboard users across the app.
+     Mouse clicks don't trigger it (:focus-visible). */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-indigo-500;
+  }
+
+  ::selection {
+    @apply text-brand-900 bg-indigo-100;
+  }
+}
+
+/* Respect users who ask the OS for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
