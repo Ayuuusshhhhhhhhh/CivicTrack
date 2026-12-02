@@ -25,7 +25,11 @@ const variants: Record<ButtonVariant, string> = {
     'hover:-translate-y-0.5 hover:bg-white/[0.08] hover:ring-white/20',
   ghost: 'text-slate-300 hover:bg-white/[0.06] hover:text-white',
   // Light-theme primary (product app).
-  light: 'bg-brand-900 text-white shadow-xs hover:bg-brand-800',
+  // Disabled: a quiet outlined chip instead of a faded dark block, so a
+  // "nothing to save yet" button doesn't look like the main action.
+  light:
+    'bg-brand-900 text-white shadow-xs hover:bg-brand-800 ' +
+    'disabled:bg-slate-100 disabled:text-slate-400 disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-slate-200 disabled:ring-inset',
   outline:
     'border border-slate-200 bg-surface text-slate-700 shadow-xs hover:bg-slate-50 hover:text-slate-900',
 };

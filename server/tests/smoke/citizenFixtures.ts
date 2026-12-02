@@ -9,6 +9,9 @@
  *   tsx tests/smoke/citizenFixtures.ts advance <complaintId>   (pending -> in_progress + assign + remark)
  *   tsx tests/smoke/citizenFixtures.ts reject <complaintId>
  *   tsx tests/smoke/citizenFixtures.ts image-exists <publicIdSuffix>
+ *   tsx tests/smoke/citizenFixtures.ts create-admin <email> <password>
+ *   tsx tests/smoke/citizenFixtures.ts create-citizen <email> <password> [name]
+ *   tsx tests/smoke/citizenFixtures.ts force-resolve <complaintId>   (another admin closes it)
  */
 process.env.MONGODB_DB_NAME = 'civictrack_smoke';
 process.env.CLOUDINARY_FOLDER = 'civictrack-smoke';
@@ -23,7 +26,7 @@ const { User } = await import('../../src/models/User.js');
 const { Complaint } = await import('../../src/models/Complaint.js');
 const service = await import('../../src/services/complaint.service.js');
 
-const [command, arg1, arg2] = process.argv.slice(2);
+const [command, arg1, arg2, arg3] = process.argv.slice(2);
 
 async function smokeAdmin() {
   const email = 'fixture-admin@example.test';
@@ -53,10 +56,35 @@ async function main() {
       console.log(`[fixtures] wiped database ${SMOKE_DB} and Cloudinary prefix ${SMOKE_PREFIX}`);
       break;
     }
+    case 'create-admin': {
+      // An admin that exists only in the smoke database (never the real seeded admin).
+      await User.create({ name: 'Priya Admin', email: arg1, password: arg2, role: 'admin' });
+      console.log(`[fixtures] created admin ${arg1}`);
+      break;
+    }
+    case 'force-resolve': {
+      // Simulates another admin acting "behind the back" of the browser under test.
+      const admin = await smokeAdmin();
+      const current = await Complaint.findOne({ complaintId: arg1 }).select('status').lean();
+      if (current?.status === 'pending') {
+        await service.updateStatus(admin, arg1!, { status: 'in_progress' });
+      }
+      await service.updateStatus(admin, arg1!, {
+        status: 'resolved',
+        remarks: 'Closed by another admin.',
+      });
+      console.log(`[fixtures] force-resolved ${arg1}`);
+      break;
+    }
     case 'create-citizen': {
       // arg1 = email, arg2 = password. Bypasses the sign-up rate limiter so
       // repeated test runs don't exhaust it; the UI flow is tested separately.
-      await User.create({ name: 'Bilal E2E', email: arg1, password: arg2, role: 'citizen' });
+      await User.create({
+        name: arg3 ?? 'Bilal E2E',
+        email: arg1,
+        password: arg2,
+        role: 'citizen',
+      });
       console.log(`[fixtures] created citizen ${arg1}`);
       break;
     }

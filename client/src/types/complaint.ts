@@ -86,6 +86,21 @@ export interface CreateComplaintPayload {
   locationDetails?: string;
 }
 
+export const DEPARTMENTS = Object.keys(DEPARTMENT_LABELS) as Department[];
+
+/**
+ * Mirrors STATUS_TRANSITIONS in server/src/constants/complaints.ts. The UI
+ * only offers these moves; the server enforces them regardless.
+ */
+export const STATUS_TRANSITIONS: Record<ComplaintStatus, readonly ComplaintStatus[]> = {
+  pending: ['in_progress', 'rejected'],
+  in_progress: ['resolved', 'rejected'],
+  resolved: [],
+  rejected: [],
+};
+
+export const OPEN_STATUSES: readonly ComplaintStatus[] = ['pending', 'in_progress'];
+
 /** UI sort options, mapped to the API's sortBy + order. */
 export const SORT_OPTIONS = {
   newest: { label: 'Newest first', sortBy: 'createdAt', order: 'desc' },

@@ -425,8 +425,10 @@ try {
     await path_(),
   );
   check(
-    'admin workspace shows Administrator role',
-    await waitFor(`document.body.innerText.includes('Administrator')`),
+    'admin workspace shows the Administration overview',
+    await waitFor(
+      `document.body.innerText.includes('Administration') && !!document.querySelector('a[href="/admin/analytics"]')`,
+    ),
   );
   await page.goto(`${BASE}/dashboard`);
   check(

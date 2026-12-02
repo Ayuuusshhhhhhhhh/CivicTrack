@@ -1,4 +1,16 @@
-import { FileText, LayoutGrid, LogOut, Menu, Plus, X, type LucideIcon } from 'lucide-react';
+import {
+  BarChart3,
+  ClipboardList,
+  FileText,
+  Inbox,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Plus,
+  ShieldCheck,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { SkipLink } from '@/components/layout/SkipLink';
@@ -9,11 +21,12 @@ import { cn } from '@/lib/cn';
 import { initials } from '@/lib/format';
 
 /**
- * Citizen application frame.
- *  - lg+: fixed sidebar (brand, navigation, primary action, account).
- *  - below lg: compact top bar with a Report shortcut and a menu button
+ * Application frame shared by the citizen and admin workspaces.
+ *  - lg+: fixed sidebar (brand, primary action, navigation, account).
+ *  - below lg: compact top bar with a primary shortcut and a menu button
  *    that opens the same navigation in a drawer.
  * Pages render into <Outlet /> inside a consistent content container.
+ * The two workspaces differ only in this configuration.
  */
 interface NavItem {
   to: string;
@@ -22,19 +35,58 @@ interface NavItem {
   end?: boolean;
 }
 
-const NAV: NavItem[] = [
-  { to: '/dashboard', label: 'Overview', icon: LayoutGrid, end: true },
-  { to: '/dashboard/complaints', label: 'My complaints', icon: FileText },
-];
+interface WorkspaceConfig {
+  navLabel: string;
+  sectionLabel: string;
+  /** Small badge under the logo (admin only). */
+  badge?: string;
+  nav: NavItem[];
+  primary: { to: string; label: string; shortLabel: string; icon: LucideIcon };
+}
 
-export function AppShell() {
+const WORKSPACES: Record<'citizen' | 'admin', WorkspaceConfig> = {
+  citizen: {
+    navLabel: 'Citizen',
+    sectionLabel: 'Workspace',
+    nav: [
+      { to: '/dashboard', label: 'Overview', icon: LayoutGrid, end: true },
+      { to: '/dashboard/complaints', label: 'My complaints', icon: FileText },
+    ],
+    primary: {
+      to: '/dashboard/report',
+      label: 'Report an issue',
+      shortLabel: 'Report',
+      icon: Plus,
+    },
+  },
+  admin: {
+    navLabel: 'Admin',
+    sectionLabel: 'Administration',
+    badge: 'Admin',
+    nav: [
+      { to: '/admin', label: 'Overview', icon: LayoutGrid, end: true },
+      { to: '/admin/complaints', label: 'Complaints', icon: ClipboardList },
+      { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
+    ],
+    // The admin's main job: the review queue, oldest first.
+    primary: {
+      to: '/admin/complaints?status=pending&sort=oldest',
+      label: 'Review pending',
+      shortLabel: 'Pending',
+      icon: Inbox,
+    },
+  },
+};
+
+export function AppShell({ workspace = 'citizen' }: { workspace?: 'citizen' | 'admin' }) {
+  const config = WORKSPACES[workspace];
   return (
     <div className="bg-canvas min-h-dvh">
       <SkipLink />
       <aside className="bg-surface fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200/80 lg:flex">
-        <SidebarContent />
+        <SidebarContent config={config} />
       </aside>
-      <MobileTopBar />
+      <MobileTopBar config={config} />
       <div className="lg:pl-64">
         <main
           id="main"
@@ -47,33 +99,46 @@ export function AppShell() {
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarContent({
+  config,
+  onNavigate,
+}: {
+  config: WorkspaceConfig;
+  onNavigate?: () => void;
+}) {
+  const PrimaryIcon = config.primary.icon;
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center px-5">
+      <div className="flex h-16 items-center gap-2 px-5">
         <Logo tone="light" />
+        {config.badge ? (
+          <span className="bg-brand-950 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tracking-wide text-teal-300 uppercase">
+            <ShieldCheck className="size-3" aria-hidden />
+            {config.badge}
+          </span>
+        ) : null}
       </div>
 
       <div className="px-3 pt-2">
         <Link
-          to="/dashboard/report"
+          to={config.primary.to}
           onClick={onNavigate}
           className="group bg-brand-900 hover:bg-brand-800 flex h-10 items-center justify-center gap-2 rounded-lg text-sm font-medium text-white shadow-[0_1px_0_rgb(255_255_255/0.08)_inset,0_6px_16px_-8px_rgb(15_29_61/0.7)] transition-[background-color,transform] duration-200 active:translate-y-px"
         >
-          <Plus
-            className="size-4 text-teal-300 transition-transform duration-300 group-hover:rotate-90"
+          <PrimaryIcon
+            className="size-4 text-teal-300 transition-transform duration-300 group-hover:scale-110"
             aria-hidden
           />
-          Report an issue
+          {config.primary.label}
         </Link>
       </div>
 
-      <nav aria-label="Citizen" className="mt-6 px-3">
+      <nav aria-label={config.navLabel} className="mt-6 px-3">
         <p className="px-2.5 pb-2 text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">
-          Workspace
+          {config.sectionLabel}
         </p>
         <ul className="space-y-0.5">
-          {NAV.map((item) => (
+          {config.nav.map((item) => (
             <li key={item.to}>
               <SidebarLink item={item} onNavigate={onNavigate} />
             </li>
@@ -167,7 +232,8 @@ function AccountCard() {
  * browser traps focus inside it and Escape closes it. It closes on any
  * route change, and focus returns to the menu button.
  */
-function MobileTopBar() {
+function MobileTopBar({ config }: { config: WorkspaceConfig }) {
+  const PrimaryIcon = config.primary.icon;
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -196,11 +262,11 @@ function MobileTopBar() {
         <Logo tone="light" />
         <div className="flex items-center gap-1.5">
           <Link
-            to="/dashboard/report"
+            to={config.primary.to}
             className="bg-brand-900 hover:bg-brand-800 flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-white transition-colors"
           >
-            <Plus className="size-4 text-teal-300" aria-hidden />
-            Report
+            <PrimaryIcon className="size-4 text-teal-300" aria-hidden />
+            {config.primary.shortLabel}
           </Link>
           <button
             ref={buttonRef}
@@ -237,7 +303,7 @@ function MobileTopBar() {
           >
             <X className="size-5" aria-hidden />
           </button>
-          <SidebarContent onNavigate={() => setOpen(false)} />
+          <SidebarContent config={config} onNavigate={() => setOpen(false)} />
         </div>
       </dialog>
     </>

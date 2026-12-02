@@ -3,6 +3,7 @@ import { isDatabaseConnected } from '../config/db.js';
 import { env } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { authRouter } from './auth.routes.js';
+import { adminRouter } from './admin.routes.js';
 import { complaintRouter } from './complaint.routes.js';
 
 /**
@@ -31,4 +32,4 @@ apiRouter.get('/health', (_req, res) => {
 
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/complaints', complaintRouter);
-// Phase 6: apiRouter.use('/admin', adminRouter);
+apiRouter.use('/admin', adminRouter);

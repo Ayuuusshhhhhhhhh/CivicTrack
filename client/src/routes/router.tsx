@@ -13,11 +13,10 @@ import { GuestOnly, RequireAuth } from './guards';
  *
  * /dashboard is a layout route: RequireAuth(citizen) + AppShell wrap every
  * citizen page, which render into the shell's <Outlet />.
- * Phase 6 replaces the temporary admin WorkspacePage.
+ * /admin is the same pattern with RequireAuth(admin) and the admin shell.
  */
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
-const WorkspacePage = lazy(() => import('@/pages/WorkspacePage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const AppShell = lazy(() =>
   import('@/components/app/AppShell').then((m) => ({ default: m.AppShell })),
@@ -26,6 +25,10 @@ const DashboardHome = lazy(() => import('@/pages/citizen/DashboardHome'));
 const ReportIssuePage = lazy(() => import('@/pages/citizen/ReportIssuePage'));
 const MyComplaintsPage = lazy(() => import('@/pages/citizen/MyComplaintsPage'));
 const ComplaintDetailPage = lazy(() => import('@/pages/citizen/ComplaintDetailPage'));
+const AdminOverview = lazy(() => import('@/pages/admin/AdminOverview'));
+const AdminComplaintsPage = lazy(() => import('@/pages/admin/AdminComplaintsPage'));
+const AdminComplaintDetailPage = lazy(() => import('@/pages/admin/AdminComplaintDetailPage'));
+const AdminAnalyticsPage = lazy(() => import('@/pages/admin/AdminAnalyticsPage'));
 
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>;
@@ -87,7 +90,7 @@ export const router = createBrowserRouter([
         element: (
           <RequireAuth role="citizen">
             <Lazy>
-              <AppShell />
+              <AppShell workspace="citizen" />
             </Lazy>
           </RequireAuth>
         ),
@@ -139,10 +142,52 @@ export const router = createBrowserRouter([
         element: (
           <RequireAuth role="admin">
             <Lazy>
-              <WorkspacePage />
+              <AppShell workspace="admin" />
             </Lazy>
           </RequireAuth>
         ),
+        children: [
+          {
+            index: true,
+            element: (
+              <PageSuspense>
+                <AdminOverview />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: 'complaints',
+            element: (
+              <PageSuspense>
+                <AdminComplaintsPage />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: 'complaints/:complaintId',
+            element: (
+              <PageSuspense>
+                <AdminComplaintDetailPage />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: 'analytics',
+            element: (
+              <PageSuspense>
+                <AdminAnalyticsPage />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: '*',
+            element: (
+              <Lazy>
+                <NotFoundPage />
+              </Lazy>
+            ),
+          },
+        ],
       },
       {
         path: '*',

@@ -13,6 +13,7 @@
     "test:smoke:auth": "tsx tests/smoke/auth.smoke.ts",
     "test:smoke:cloudinary": "tsx tests/smoke/cloudinary.smoke.ts",
     "test:smoke:complaints": "tsx tests/smoke/complaints.smoke.ts",
+    "test:smoke:admin": "tsx tests/smoke/admin.smoke.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

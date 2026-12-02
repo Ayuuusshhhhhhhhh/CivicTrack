@@ -79,10 +79,32 @@ function buildEvents(complaint: CitizenComplaint): TimelineEvent[] {
   return events.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
 }
 
-const actorLabel = (role: StatusHistoryEntry['changedByRole']) =>
-  role === 'citizen' ? 'You' : 'Municipal team';
+/** Optional actor identity: only present in admin responses. */
+type WithActor = { changedBy?: { name?: string } | null };
 
-export function StatusTimeline({ complaint }: { complaint: CitizenComplaint }) {
+/**
+ * Citizen view: "You" / "Municipal team" (the citizen API sends no names).
+ * Admin view (`audience="admin"`): the real names returned by the admin API.
+ */
+function actorLabel(entry: StatusHistoryEntry & WithActor, audience: 'citizen' | 'admin') {
+  if (audience === 'admin') {
+    const name = entry.changedBy?.name;
+    const role = entry.changedByRole === 'citizen' ? 'citizen' : 'admin';
+    return name ? `${name} (${role})` : role === 'citizen' ? 'Citizen' : 'Administrator';
+  }
+  return entry.changedByRole === 'citizen' ? 'You' : 'Municipal team';
+}
+
+export function StatusTimeline({
+  complaint,
+  audience = 'citizen',
+  assignedByName,
+}: {
+  complaint: CitizenComplaint;
+  audience?: 'citizen' | 'admin';
+  /** Admin view: who made the current department assignment. */
+  assignedByName?: string;
+}) {
   const events = buildEvents(complaint);
   const upcoming = NEXT_STAGES[complaint.status];
   const terminal = complaint.status === 'resolved' || complaint.status === 'rejected';
@@ -105,9 +127,19 @@ export function StatusTimeline({ complaint }: { complaint: CitizenComplaint }) {
                 />
               ) : null}
               {event.kind === 'status' ? (
-                <StatusEvent entry={event.entry} emphasise={terminal && isLast} />
+                <StatusEvent
+                  entry={event.entry}
+                  emphasise={terminal && isLast}
+                  audience={audience}
+                />
               ) : (
-                <AssignmentEvent at={event.at} department={event.department} />
+                <AssignmentEvent
+                  at={event.at}
+                  department={event.department}
+                  actor={
+                    audience === 'admin' ? (assignedByName ?? 'Administrator') : 'Municipal team'
+                  }
+                />
               )}
             </li>
           );
@@ -152,7 +184,15 @@ export function StatusTimeline({ complaint }: { complaint: CitizenComplaint }) {
   );
 }
 
-function StatusEvent({ entry, emphasise }: { entry: StatusHistoryEntry; emphasise: boolean }) {
+function StatusEvent({
+  entry,
+  emphasise,
+  audience,
+}: {
+  entry: StatusHistoryEntry & WithActor;
+  emphasise: boolean;
+  audience: 'citizen' | 'admin';
+}) {
   const meta = STATUS_EVENT[entry.toStatus];
   const Icon = meta.icon;
   const title = entry.fromStatus === null ? 'Complaint submitted' : meta.title;
@@ -175,7 +215,7 @@ function StatusEvent({ entry, emphasise }: { entry: StatusHistoryEntry; emphasis
         <p className="mt-0.5 text-[12.5px] text-slate-500">
           <time dateTime={entry.changedAt}>{formatDateTime(entry.changedAt)}</time>
           <span aria-hidden> · </span>
-          {actorLabel(entry.changedByRole)}
+          {actorLabel(entry, audience)}
         </p>
         {entry.remarks ? (
           <blockquote className="mt-2.5 rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] leading-relaxed text-slate-700 ring-1 ring-slate-200/70 ring-inset">
@@ -187,7 +227,15 @@ function StatusEvent({ entry, emphasise }: { entry: StatusHistoryEntry; emphasis
   );
 }
 
-function AssignmentEvent({ at, department }: { at: string; department: string }) {
+function AssignmentEvent({
+  at,
+  department,
+  actor,
+}: {
+  at: string;
+  department: string;
+  actor: string;
+}) {
   return (
     <>
       <span
@@ -202,7 +250,8 @@ function AssignmentEvent({ at, department }: { at: string; department: string })
         </p>
         <p className="mt-0.5 text-[12.5px] text-slate-500">
           <time dateTime={at}>{formatDateTime(at)}</time>
-          <span aria-hidden> · </span>Municipal team
+          <span aria-hidden> · </span>
+          {actor}
         </p>
       </div>
     </>
