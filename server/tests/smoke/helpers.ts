@@ -93,6 +93,64 @@ export const TINY_PNG = Buffer.from(
   'base64',
 );
 
+/** Text stored in the test EXIF "Make" tag, easy to search for in downloaded bytes. */
+export const EXIF_PROBE = 'CivicTrackExifProbe';
+
+/**
+ * Insert an EXIF (APP1) block with a camera Make and GPS coordinates
+ * (20°17'42"N 85°49'12"E) right after a JPEG's SOI marker, the way phone
+ * cameras store location. Used to check that stored photos are stripped.
+ */
+export function withExifGps(jpeg: Buffer): Buffer {
+  if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('not a JPEG');
+  const tiff = Buffer.alloc(160);
+  let o = 0;
+  const u16 = (v: number) => (tiff.writeUInt16LE(v, o), (o += 2));
+  const u32 = (v: number) => (tiff.writeUInt32LE(v, o), (o += 4));
+  const entry = (tag: number, type: number, count: number, value: number) => {
+    u16(tag);
+    u16(type);
+    u32(count);
+    u32(value);
+  };
+  tiff.write('II', 0, 'ascii');
+  o = 2;
+  u16(0x2a);
+  u32(8); // IFD0 offset
+  // IFD0 (offset 8): Make, GPSInfo pointer
+  u16(2);
+  entry(0x010f, 2, EXIF_PROBE.length + 1, 92); // Make -> ASCII at 92
+  entry(0x8825, 4, 1, 38); // GPS IFD at 38
+  u32(0);
+  // GPS IFD (offset 38)
+  u16(4);
+  entry(0x0001, 2, 2, 0x4e); // LatitudeRef "N" (inline)
+  entry(0x0002, 5, 3, 112); // Latitude rationals at 112
+  entry(0x0003, 2, 2, 0x45); // LongitudeRef "E" (inline)
+  entry(0x0004, 5, 3, 136); // Longitude rationals at 136
+  u32(0);
+  tiff.write(`${EXIF_PROBE}\0`, 92, 'ascii');
+  o = 112;
+  for (const n of [20, 17, 42, 85, 49, 12]) {
+    u32(n);
+    u32(1);
+  }
+  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'binary'), tiff]);
+  const header = Buffer.from([0xff, 0xe1, 0, 0]);
+  header.writeUInt16BE(payload.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), header, payload, jpeg.subarray(2)]);
+}
+
+/** True if a downloaded image still carries EXIF or the probe text. */
+export function hasExifMetadata(image: Buffer): boolean {
+  return image.includes(Buffer.from('Exif\0\0', 'binary')) || image.includes(EXIF_PROBE);
+}
+
+/** Stored public ID for a complaint photo: <test folder>/complaints/<complaintId>-<16 random chars>. */
+export function publicIdPattern(complaintId: string): RegExp {
+  return new RegExp(`^civictrack-smoke/complaints/${complaintId}-[A-Za-z0-9_-]{16}$`);
+}
+
 export function imageBlob(buffer: Buffer, type: string) {
   return new Blob([new Uint8Array(buffer)], { type });
 }
@@ -115,9 +173,11 @@ export interface ChildServer {
  */
 export async function startServer(port: number, extraEnv: Record<string, string>) {
   let output = '';
+  // Loaded lazily: this file must not pull in src/ before testEnv has run.
+  const { isolatedChildEnv } = await import('../support/isolation.js');
   const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], {
     cwd: SERVER_DIR,
-    env: { ...process.env, PORT: String(port), ...extraEnv },
+    env: isolatedChildEnv({ ...extraEnv, PORT: String(port) }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()));

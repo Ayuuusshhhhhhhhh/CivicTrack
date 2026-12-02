@@ -59,9 +59,14 @@ export default function ReportIssuePage() {
 
   // Synchronous lock: blocks a second submit even before React re-renders
   // the disabled button (e.g. a fast double-click or Enter held down).
-  // This only protects against repeat clicks in this tab. The server has no
-  // idempotency key, so it cannot detect a genuine duplicate request.
   const submitting = useRef(false);
+
+  // Idempotency key for this report. It is sent with every attempt and
+  // kept across failures, so if a response was lost and the citizen submits
+  // again, the server returns the complaint it already stored instead of
+  // creating a second one. It is replaced only once a complaint is created
+  // (or when the server says the key belongs to a different report).
+  const submissionKey = useRef<string>(crypto.randomUUID());
 
   const categoryRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -149,7 +154,9 @@ export default function ReportIssuePage() {
           setPhase(
             fraction >= 1 ? { kind: 'processing' } : { kind: 'uploading', progress: fraction },
           ),
+        submissionKey.current,
       );
+      submissionKey.current = crypto.randomUUID(); // the next report is a new submission
       setPhase({ kind: 'done', complaint });
       clear(); // releases the preview URL; the photo now lives on Cloudinary
       toast.show({
@@ -176,17 +183,19 @@ export default function ReportIssuePage() {
 
     if (!error.response) {
       // No response: the request may or may not have reached the server.
-      // We don't retry automatically, because that could file the complaint
-      // twice. The user checks their list first.
+      // Retrying with the same submission key is safe (the server returns
+      // the stored complaint rather than filing a second one), but we still
+      // let the citizen decide instead of retrying automatically.
       setProblem({
         message: (
           <>
             We couldn't confirm your submission because the connection failed. Your report may still
-            have been received. Check{' '}
+            have been received. Submit again when you're back online: if it already arrived, you'll
+            get the same tracking ID, not a duplicate. You can also check{' '}
             <Link to="/dashboard/complaints" className="font-medium underline underline-offset-2">
               My complaints
-            </Link>{' '}
-            before submitting again.
+            </Link>
+            .
           </>
         ),
       });
@@ -194,6 +203,23 @@ export default function ReportIssuePage() {
     }
 
     switch (code) {
+      case 'IDEMPOTENCY_KEY_MISMATCH':
+        // An earlier attempt of this form was stored, and the form has
+        // changed since. Start a fresh submission so this version can be
+        // sent as a new complaint if the citizen wants that.
+        submissionKey.current = crypto.randomUUID();
+        setProblem({
+          message: (
+            <>
+              An earlier version of this report was already received. Check{' '}
+              <Link to="/dashboard/complaints" className="font-medium underline underline-offset-2">
+                My complaints
+              </Link>
+              . To file these details as a separate complaint, submit again.
+            </>
+          ),
+        });
+        return;
       case 'VALIDATION_ERROR': {
         const fieldErrors = getFieldErrors(error) as ComplaintErrors;
         setServerErrors(fieldErrors);
@@ -369,7 +395,7 @@ export default function ReportIssuePage() {
           ) : null}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p
-              className={cn('text-[12.5px] text-slate-500', !busy && 'max-sm:hidden')}
+              className={cn('text-[12.5px] text-slate-600', !busy && 'max-sm:hidden')}
               aria-live="polite"
             >
               {phase.kind === 'uploading'
@@ -459,7 +485,7 @@ function Section({
           <h2 id={headingId} className="text-[15px] font-semibold text-slate-900">
             {title}
             {optional ? (
-              <span className="ml-2 text-xs font-normal text-slate-400">Optional</span>
+              <span className="ml-2 text-xs font-normal text-slate-500">Optional</span>
             ) : null}
           </h2>
           <p className="mt-0.5 text-[13px] text-slate-500">{description}</p>

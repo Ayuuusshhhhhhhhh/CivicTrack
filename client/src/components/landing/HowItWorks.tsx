@@ -36,7 +36,7 @@ const steps: Step[] = [
         </span>
         <div className="min-w-0 text-left">
           <p className="truncate text-[13px] text-white">Overflowing bin, Lane 3</p>
-          <p className="flex items-center gap-1 text-[11px] text-slate-500">
+          <p className="flex items-center gap-1 text-[11px] text-slate-400">
             <MapPin className="size-3" aria-hidden /> Sector 2 · Garbage
           </p>
         </div>

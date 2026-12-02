@@ -23,8 +23,18 @@ const CHROME = [
 ].find(existsSync);
 if (!CHROME) throw new Error('No Chrome/Edge found');
 
-export async function launch(port = 9333) {
-  const profile = path.join(tmpdir(), `ct-chrome-${Date.now()}`);
+/** Chrome processes started by this script, closed when the process exits. */
+const launched = new Set();
+process.on('exit', () => {
+  for (const proc of launched) if (proc.exitCode === null) proc.kill();
+});
+
+export async function launch(port = Number(process.env.E2E_DEVTOOLS_PORT) || 9333) {
+  // The profile directory carries a run tag (set by scripts/run-e2e.mjs), so
+  // the runner can find and close exactly the browsers this run started,
+  // and nothing else, if a suite crashes before page.close().
+  const tag = process.env.E2E_RUN_TAG ?? 'manual';
+  const profile = path.join(tmpdir(), `ct-chrome-${tag}-${port}-${Date.now()}`);
   const proc = spawn(
     CHROME,
     [
@@ -38,6 +48,8 @@ export async function launch(port = 9333) {
     ],
     { stdio: 'ignore' },
   );
+  launched.add(proc);
+  proc.once('exit', () => launched.delete(proc));
   let target;
   for (let i = 0; i < 50 && !target; i++) {
     await new Promise((r) => setTimeout(r, 200));

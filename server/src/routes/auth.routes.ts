@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as authController from '../controllers/auth.controller.js';
 import { authenticate } from '../middleware/auth.js';
-import { loginLimiter, registerLimiter } from '../middleware/rateLimiters.js';
+import { loginIpLimiter, loginLimiter, registerLimiter } from '../middleware/rateLimiters.js';
 import { validate } from '../middleware/validate.js';
 import { loginSchema, registerSchema } from '../validators/auth.validators.js';
 
@@ -20,5 +20,11 @@ authRouter.post(
   validate({ body: registerSchema }),
   authController.register,
 );
-authRouter.post('/login', loginLimiter, validate({ body: loginSchema }), authController.login);
+authRouter.post(
+  '/login',
+  loginIpLimiter,
+  loginLimiter,
+  validate({ body: loginSchema }),
+  authController.login,
+);
 authRouter.get('/me', authenticate, authController.me);

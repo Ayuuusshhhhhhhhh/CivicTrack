@@ -2,7 +2,7 @@ import { AxiosError } from 'axios';
 import { useCallback } from 'react';
 import { useQuery } from '@/hooks/useQuery';
 import type { ComplaintStatus, ListMyComplaintsParams } from '@/types/complaint';
-import { getMyComplaint, listMyComplaints } from './complaintApi';
+import { getMyComplaint, getMyComplaintStats, listMyComplaints } from './complaintApi';
 
 /** One page of the citizen's complaints. Re-fetches when any parameter changes. */
 export function useMyComplaints(params: ListMyComplaintsParams) {
@@ -36,32 +36,22 @@ export const STAT_KEYS: StatKey[] = ['total', 'pending', 'in_progress', 'resolve
 export type ComplaintStats = Record<StatKey, number | null>;
 
 /**
- * Overview counts without downloading every complaint: four requests in
- * parallel, each asking for one item and reading `meta.total`, which the
- * server computes with countDocuments on the same filter.
- *  - total:       no status filter (includes rejected complaints)
- *  - pending / in_progress / resolved: status filter
- * allSettled lets one failed count show as unavailable while the others
- * still display.
+ * Overview counts from GET /complaints/my/stats: one aggregation on the
+ * server instead of the four list requests (limit 1 each) used before
+ * Phase 7. If it fails, every count is unavailable (null), never a fake 0.
  */
 export function useComplaintStats() {
   const fetcher = useCallback(async (signal: AbortSignal): Promise<ComplaintStats> => {
-    const results = await Promise.allSettled(
-      STAT_KEYS.map((key) =>
-        listMyComplaints({ limit: 1, status: key === 'total' ? undefined : key }, signal),
-      ),
-    );
-    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    return Object.fromEntries(
-      STAT_KEYS.map((key, i) => {
-        const r = results[i]!;
-        return [key, r.status === 'fulfilled' ? r.value.meta.total : null];
-      }),
-    ) as ComplaintStats;
+    const stats = await getMyComplaintStats(signal);
+    return {
+      total: stats.total,
+      pending: stats.byStatus.pending,
+      in_progress: stats.byStatus.in_progress,
+      resolved: stats.byStatus.resolved,
+    };
   }, []);
   return useQuery(fetcher);
 }
-
 /** Five most recent complaints for the overview. */
 export function useRecentComplaints() {
   return useMyComplaints({ limit: 5, sort: 'newest' });

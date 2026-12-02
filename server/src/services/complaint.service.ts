@@ -1,5 +1,8 @@
-import type { QueryFilter, Types, UpdateQuery } from 'mongoose';
+import { createHash } from 'node:crypto';
+import mongoose, { type QueryFilter, type Types, type UpdateQuery } from 'mongoose';
 import {
+  COMPLAINT_ID_PATTERN,
+  COMPLAINT_STATUSES,
   OPEN_STATUSES,
   STATUS_TRANSITIONS,
   canTransition,
@@ -96,6 +99,36 @@ export function toAdminComplaint(c: LeanComplaint) {
 export type CitizenComplaint = ReturnType<typeof toCitizenComplaint>;
 export type AdminComplaint = ReturnType<typeof toAdminComplaint>;
 
+/**
+ * List rows. Lists show a title, category, status, address, photo and
+ * dates, never the description or the timeline, so those two fields (the
+ * bulk of each document) are neither read from MongoDB nor sent. The
+ * detail endpoints still return everything.
+ */
+const LIST_EXCLUDE = '-description -statusHistory';
+
+export function toCitizenSummary(c: Omit<LeanComplaint, 'description' | 'statusHistory'>) {
+  return {
+    complaintId: c.complaintId,
+    title: c.title,
+    category: c.category,
+    address: c.address,
+    locationDetails: c.locationDetails ?? null,
+    imageUrl: c.imageUrl ?? null,
+    status: c.status,
+    assignedDepartment: c.assignedDepartment ?? null,
+    assignedAt: c.assignedAt ?? null,
+    adminRemarks: c.adminRemarks ?? null,
+    remarksUpdatedAt: c.remarksUpdatedAt ?? null,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+}
+
+export function toAdminSummary(c: Omit<LeanComplaint, 'description' | 'statusHistory'>) {
+  return { ...toCitizenSummary(c), id: c._id.toString(), citizen: toUserRef(c.citizen) };
+}
+
 /** Admin reads populate the people involved (only name/email, never passwords). */
 const ADMIN_POPULATE = [
   { path: 'citizen', select: 'name email' },
@@ -119,6 +152,11 @@ function escapeRegex(text: string) {
 
 function searchFilter(search: string | undefined): QueryFilter<IComplaint> {
   if (!search) return {};
+  // A complete complaint ID ("civ-2026-000123") can only match that one
+  // complaint, so look it up through the unique index instead of running
+  // an unanchored regex over every document.
+  const asId = search.trim().toUpperCase();
+  if (COMPLAINT_ID_PATTERN.test(asId)) return { complaintId: asId };
   const pattern = new RegExp(escapeRegex(search), 'i');
   return { $or: [{ complaintId: pattern }, { title: pattern }, { address: pattern }] };
 }
@@ -140,15 +178,21 @@ async function paginate(
   const sort = { [query.sortBy]: direction, _id: direction } as const;
 
   const find = Complaint.find(filter)
+    .select(LIST_EXCLUDE)
     .sort(sort)
     .skip((query.page - 1) * query.limit)
     .limit(query.limit);
-  if (populate) find.populate(ADMIN_POPULATE);
+  // List rows only show the citizen; the other people are on the detail page.
+  if (populate) find.populate({ path: 'citizen', select: 'name email' });
 
-  const [items, total] = await Promise.all([
-    find.lean<LeanComplaint[]>(),
-    Complaint.countDocuments(filter),
-  ]);
+  // An unfiltered count reads the collection's stored document count
+  // instead of scanning every document (exact except after an unclean
+  // server shutdown, which Atlas recovers from automatically).
+  const count =
+    Object.keys(filter).length === 0
+      ? Complaint.estimatedDocumentCount()
+      : Complaint.countDocuments(filter);
+  const [items, total] = await Promise.all([find.lean<LeanComplaint[]>(), count]);
 
   return {
     items,
@@ -190,18 +234,106 @@ function historyEntry(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Create a complaint for the authenticated citizen.
- *
- * Order: check image storage, reserve ID, upload image, save. The image is
- * uploaded before saving so the complaint is never stored pointing at a
- * missing file. If saving fails, the uploaded image is deleted (best effort)
- * so we don't leave orphaned files.
+ * Create a complaint for the authenticated citizen (no idempotency key).
+ * Used by fixtures and tests; the HTTP route uses submitComplaint().
  */
 export async function createComplaint(
   user: AuthUser,
   input: CreateComplaintInput,
   image?: { buffer: Buffer },
 ): Promise<CitizenComplaint> {
+  return (await submitComplaint(user, input, image)).complaint;
+}
+
+/**
+ * SHA-256 over everything that defines a submission: the validated
+ * (trimmed) fields and the bytes of the photo, if any. Two requests with
+ * the same Idempotency-Key must have the same fingerprint.
+ */
+export function submissionFingerprint(input: CreateComplaintInput, image?: { buffer: Buffer }) {
+  const imageHash = image ? createHash('sha256').update(image.buffer).digest('hex') : null;
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        input.title,
+        input.description,
+        input.category,
+        input.address,
+        input.locationDetails ?? null,
+        imageHash,
+      ]),
+    )
+    .digest('hex');
+}
+
+/** True if `err` is a duplicate-key error on the (citizen, submissionKey) index. */
+function isSubmissionKeyConflict(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null || !('code' in err) || err.code !== 11000) {
+    return false;
+  }
+  const { keyPattern, message } = err as { keyPattern?: Record<string, unknown>; message?: string };
+  return Boolean(keyPattern?.submissionKey) || /citizen_submissionKey_unique/.test(message ?? '');
+}
+
+/**
+ * Look up an earlier submission with this key. Same content: return it (a
+ * replay). Different content: 422, because returning a complaint the
+ * citizen didn't just send would be wrong, and so would filing a second
+ * one under the same key.
+ */
+async function findReplay(userId: string, key: string, fingerprint: string) {
+  const existing = await Complaint.findOne({ citizen: userId, submissionKey: key })
+    .select('+submissionHash')
+    .lean<LeanComplaint>();
+  if (!existing) return null;
+  if (existing.submissionHash !== fingerprint) {
+    throw new ApiError(
+      422,
+      'IDEMPOTENCY_KEY_MISMATCH',
+      'This submission key was already used for a different complaint. Reload the page and submit again.',
+    );
+  }
+  return toCitizenComplaint(existing);
+}
+
+async function removeUploadedImage(publicId: string) {
+  const removed = await deleteImage(publicId);
+  if (!removed) console.error(`[complaints] Orphaned image left behind: ${publicId}`);
+}
+
+/**
+ * Create a complaint, optionally idempotently.
+ *
+ * Order: check image storage, reserve ID, upload image, save. The image is
+ * uploaded before saving so a complaint never points at a missing file. If
+ * saving fails, the uploaded image is deleted.
+ *
+ * Without a key, every call creates a complaint (the pre-Phase 7 behaviour).
+ *
+ * With an Idempotency-Key (scoped to the citizen):
+ *  1. A complaint already stored under this key is returned as a replay
+ *     (or rejected with 422 if the content differs). Nothing is uploaded.
+ *  2. Otherwise the photo is uploaded and the complaint inserted with the
+ *     key. If a simultaneous request with the same key inserted first, the
+ *     unique (citizen, submissionKey) index rejects this insert; we delete
+ *     the photo we just uploaded, so no orphan is left, and return the
+ *     winner as a replay.
+ *
+ * Remaining gap: if the process dies between the upload and the insert,
+ * that one image is orphaned. Every other failure path deletes it.
+ */
+export async function submitComplaint(
+  user: AuthUser,
+  input: CreateComplaintInput,
+  image?: { buffer: Buffer },
+  idempotencyKey?: string,
+): Promise<{ complaint: CitizenComplaint; replayed: boolean }> {
+  const fingerprint = idempotencyKey ? submissionFingerprint(input, image) : undefined;
+  if (idempotencyKey && fingerprint) {
+    const replay = await findReplay(user.id, idempotencyKey, fingerprint);
+    if (replay) return { complaint: replay, replayed: true };
+  }
+
   if (image && !isImageStorageEnabled()) {
     throw ApiError.serviceUnavailable(
       'IMAGE_UPLOAD_UNAVAILABLE',
@@ -225,12 +357,17 @@ export async function createComplaint(
       imagePublicId: stored?.publicId,
       status: 'pending',
       statusHistory: [historyEntry(user, null, 'pending')],
+      ...(idempotencyKey && { submissionKey: idempotencyKey, submissionHash: fingerprint }),
     });
-    return toCitizenComplaint(complaint.toObject() as LeanComplaint);
+    return {
+      complaint: toCitizenComplaint(complaint.toObject() as LeanComplaint),
+      replayed: false,
+    };
   } catch (err) {
-    if (stored) {
-      const removed = await deleteImage(stored.publicId);
-      if (!removed) console.error(`[complaints] Orphaned image left behind: ${stored.publicId}`);
+    if (stored) await removeUploadedImage(stored.publicId);
+    if (idempotencyKey && fingerprint && isSubmissionKeyConflict(err)) {
+      const winner = await findReplay(user.id, idempotencyKey, fingerprint);
+      if (winner) return { complaint: winner, replayed: true };
     }
     throw err;
   }
@@ -248,7 +385,30 @@ export async function listMyComplaints(userId: string, query: ListMyComplaintsQu
     ...searchFilter(query.search),
   };
   const { items, meta } = await paginate(filter, query, false);
-  return { items: items.map(toCitizenComplaint), meta };
+  return { items: items.map(toCitizenSummary), meta };
+}
+
+export interface MyComplaintStats {
+  total: number;
+  byStatus: Record<ComplaintStatus, number>;
+}
+
+/**
+ * Counts for the citizen overview in one aggregation, instead of the four
+ * list requests (limit 1 each) the dashboard used to make. Uses the
+ * { citizen, createdAt } index for the $match.
+ */
+export async function getMyComplaintStats(userId: string): Promise<MyComplaintStats> {
+  const rows = await Complaint.aggregate<{ _id: ComplaintStatus; count: number }>([
+    { $match: { citizen: new mongoose.Types.ObjectId(userId) } },
+    { $group: { _id: '$status', count: { $sum: 1 } } },
+  ]);
+  const byStatus = Object.fromEntries(COMPLAINT_STATUSES.map((s) => [s, 0])) as Record<
+    ComplaintStatus,
+    number
+  >;
+  for (const row of rows) byStatus[row._id] = row.count;
+  return { total: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus };
 }
 
 /**
@@ -282,7 +442,7 @@ export async function listAllComplaints(query: ListAllComplaintsQuery) {
   }
 
   const { items, meta } = await paginate(filter, query, true);
-  return { items: items.map(toAdminComplaint), meta };
+  return { items: items.map(toAdminSummary), meta };
 }
 
 export async function getComplaintForAdmin(complaintId: string) {

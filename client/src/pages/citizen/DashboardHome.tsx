@@ -111,7 +111,9 @@ export default function DashboardHome() {
             >
               <StatCard
                 statKey={key}
-                value={stats.data?.[key]}
+                // A failed request with nothing to fall back on: every
+                // count is unavailable (dash), never a misleading 0.
+                value={stats.status === 'error' && !stats.data ? null : stats.data?.[key]}
                 loading={stats.status === 'loading' && !stats.data}
                 total={total}
               />
@@ -124,14 +126,6 @@ export default function DashboardHome() {
             compact
             title="Couldn't load your counts"
             message={getErrorMessage(stats.error)}
-            onRetry={stats.retry}
-          />
-        ) : stats.data && STAT_KEYS.some((k) => stats.data?.[k] === null) ? (
-          <ErrorState
-            className="mt-3"
-            compact
-            title="Some counts are unavailable"
-            message="We couldn't load every number. Those cards show a dash instead of a value."
             onRetry={stats.retry}
           />
         ) : null}
@@ -173,13 +167,11 @@ function StatCard({
     <Link
       to={meta.href}
       className="group bg-surface shadow-card hover:shadow-elevated flex h-full flex-col rounded-2xl p-4 ring-1 ring-slate-200/80 transition-[box-shadow,transform] duration-300 ease-(--ease-out-soft) hover:-translate-y-0.5 sm:p-5"
-      aria-label={
-        loading
-          ? `${meta.label}: loading`
-          : unavailable
-            ? `${meta.label}: unavailable`
-            : `${meta.label}: ${value}. View these complaints`
-      }
+      // The accessible name is the visible text ("3 Pending") plus the
+      // screen-reader-only words below (WCAG 2.5.3, label in name).
+      // data-* attributes give tests a stable hook.
+      data-stat={statKey}
+      data-value={loading ? 'loading' : unavailable ? 'unavailable' : String(value ?? '')}
     >
       <div className="flex items-center justify-between">
         <span
@@ -194,7 +186,10 @@ function StatCard({
       </div>
       <div className="mt-4">
         {loading ? (
-          <Skeleton className="h-8 w-12" />
+          <>
+            <Skeleton className="h-8 w-12" />
+            <span className="sr-only">Loading</span>
+          </>
         ) : (
           <p
             className={cn(
@@ -202,10 +197,18 @@ function StatCard({
               unavailable ? 'text-slate-300' : 'text-slate-900',
             )}
           >
-            {unavailable ? '—' : value}
+            {unavailable ? (
+              <>
+                <span aria-hidden>—</span>
+                <span className="sr-only">Unavailable:</span>
+              </>
+            ) : (
+              value
+            )}
           </p>
         )}
         <p className="mt-2 text-[13px] text-slate-500">{meta.label}</p>
+        <span className="sr-only">. View these complaints</span>
       </div>
       <div className="mt-4 h-1 overflow-hidden rounded-full bg-slate-100" aria-hidden>
         {share !== null ? (

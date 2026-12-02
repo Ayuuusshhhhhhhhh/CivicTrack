@@ -50,6 +50,7 @@ complaintRouter.get(
   validate({ query: listMyComplaintsQuerySchema }),
   complaintController.listMine,
 );
+complaintRouter.get('/my/stats', citizen, complaintController.myStats);
 complaintRouter.get('/my/:complaintId', citizen, idParams, complaintController.getMine);
 
 // Admin

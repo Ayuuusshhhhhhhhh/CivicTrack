@@ -200,7 +200,7 @@ export default function AdminComplaintsPage() {
               max={view.to ?? todayYmd()}
               onChange={(from) => navigate({ from })}
             />
-            <span className="text-[12.5px] text-slate-400" aria-hidden>
+            <span className="text-[12.5px] text-slate-500" aria-hidden>
               to
             </span>
             <DateInput

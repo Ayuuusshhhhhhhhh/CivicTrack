@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { cn } from '@/lib/cn';
 import { formatDate, formatRelative } from '@/lib/format';
-import { CATEGORY_LABELS, type CitizenComplaint } from '@/types/complaint';
+import { CATEGORY_LABELS, type CitizenComplaintSummary } from '@/types/complaint';
 import { CategoryIcon } from './CategoryIcon';
 
 /**
@@ -15,7 +15,7 @@ import { CategoryIcon } from './CategoryIcon';
  * filters) is passed in router state so "Back" returns to the same view.
  */
 interface ListProps {
-  complaints: CitizenComplaint[];
+  complaints: CitizenComplaintSummary[];
   from?: string;
   className?: string;
 }
@@ -119,7 +119,7 @@ export function ComplaintCardList({ complaints, from, className }: ListProps) {
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <StatusBadge status={c.status} />
                 <span className="font-mono text-[11.5px] text-slate-500">{c.complaintId}</span>
-                <time dateTime={c.createdAt} className="text-[12px] text-slate-400">
+                <time dateTime={c.createdAt} className="text-[12px] text-slate-500">
                   {formatDate(c.createdAt)}
                 </time>
               </div>

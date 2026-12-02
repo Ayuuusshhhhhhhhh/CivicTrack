@@ -45,11 +45,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        // 401: the interceptor already cleared the token. Anything else
-        // (server down, timeout) also leaves us signed out for now, but the
-        // token is kept so a reload can retry.
-        if (error instanceof AxiosError && error.response?.status === 401) clearToken();
-        setState({ status: 'anonymous', user: null, endedBy: 'expired' });
+        // 401: the token is invalid (the interceptor already cleared it).
+        if (error instanceof AxiosError && error.response?.status === 401) {
+          clearToken();
+          setState({ status: 'anonymous', user: null, endedBy: 'expired' });
+          return;
+        }
+        // No verdict on the token (offline, timeout, server or database
+        // down): keep it and offer a retry instead of signing the user out.
+        setState({ status: 'unreachable', user: null, endedBy: null });
       });
 
     return () => {
@@ -92,9 +96,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'anonymous', user: null, endedBy: 'logout' });
   }, []);
 
+  const retrySession = useCallback(() => {
+    setState((s) =>
+      s.status === 'unreachable' && getToken()
+        ? { status: 'loading', user: null, endedBy: null }
+        : s,
+    );
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, login, register, logout }),
-    [state, login, register, logout],
+    () => ({ ...state, login, register, logout, retrySession }),
+    [state, login, register, logout, retrySession],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

@@ -22,7 +22,9 @@ import { formatYmdLong, formatYmdShort } from '../dates';
  * Recharts wrappers styled with CivicTrack tokens. This module is only
  * imported by admin pages, so citizens never download Recharts.
  * Each chart is decorative for screen readers (the pages provide a text
- * summary and a "View data" table); Recharts' keyboard layer stays on.
+ * summary and a "View data" table), so Recharts' keyboard layer is off:
+ * inside an aria-hidden container it would create focus stops that
+ * assistive tech announces as nothing (axe: aria-hidden-focus).
  */
 
 const axisTick = { fill: '#64748b', fontSize: 12 };
@@ -79,6 +81,7 @@ export function TrendChart({
     <div style={{ height }} aria-hidden>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
+          accessibilityLayer={false}
           data={data}
           margin={{ top: 8, right: compact ? 0 : 8, left: compact ? 0 : -18, bottom: 0 }}
         >
@@ -145,8 +148,9 @@ export function StatusDonut({ byStatus }: { byStatus: Record<ComplaintStatus, nu
   return (
     <div className="h-52" aria-hidden>
       <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
+        <PieChart accessibilityLayer={false}>
           <Pie
+            rootTabIndex={-1}
             data={data.filter((d) => d.value > 0)}
             dataKey="value"
             nameKey="name"
@@ -182,6 +186,7 @@ export function BreakdownBars({
     <div style={{ height: height ?? Math.max(160, data.length * 38 + 24) }} aria-hidden>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
+          accessibilityLayer={false}
           data={data}
           layout="vertical"
           margin={{ top: 0, right: 12, left: 0, bottom: 0 }}

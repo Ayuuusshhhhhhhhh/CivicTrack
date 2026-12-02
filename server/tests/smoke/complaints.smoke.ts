@@ -16,19 +16,18 @@ import * as h from './helpers.js';
 
 // Must be set before any src/ module is imported (env.ts reads them once),
 // which is why the src imports below are dynamic.
-process.env.MONGODB_DB_NAME = 'civictrack_smoke';
-process.env.CLOUDINARY_FOLDER = 'civictrack-smoke';
+await import('../support/testEnv.js');
+const isolation = await import('../support/isolation.js');
 
-const { default: mongoose } = await import('mongoose');
 const { env } = await import('../../src/config/env.js');
-const { connectDatabase, disconnectDatabase } = await import('../../src/config/db.js');
+const { disconnectDatabase } = await import('../../src/config/db.js');
 const { getCloudinary } = await import('../../src/config/cloudinary.js');
 const { User } = await import('../../src/models/User.js');
 const { Complaint } = await import('../../src/models/Complaint.js');
 const { Counter } = await import('../../src/models/Counter.js');
 const { nextComplaintId } = await import('../../src/services/complaintId.service.js');
 const { createComplaint } = await import('../../src/services/complaint.service.js');
-const { check, section, TINY_PNG, imageBlob } = h;
+const { check, section, TINY_PNG, imageBlob, publicIdPattern } = h;
 
 const SMOKE_DB = 'civictrack_smoke';
 const SMOKE_FOLDER = 'civictrack-smoke/';
@@ -85,12 +84,10 @@ async function cloudinaryResourceIds(): Promise<string[]> {
   return res.resources.map((r) => r.public_id);
 }
 
+const WIPE_IMAGES = true;
 async function wipe() {
-  if (mongoose.connection.name !== SMOKE_DB) {
-    throw new Error(`Refusing to wipe database "${mongoose.connection.name}"`);
-  }
-  await mongoose.connection.dropDatabase();
-  await getCloudinary()!.api.delete_resources_by_prefix(SMOKE_FOLDER);
+  // Re-verifies the config and the live connection before deleting anything.
+  await isolation.wipeTestData({ cloudinary: WIPE_IMAGES });
 }
 
 async function register(name: string, tag: string) {
@@ -103,7 +100,7 @@ async function register(name: string, tag: string) {
 
 async function main() {
   if (!env.isCloudinaryConfigured) throw new Error('Cloudinary must be configured for this test');
-  await connectDatabase();
+  await isolation.connectTestDatabase();
   await wipe();
   // Indexes (including unique complaintId) must exist before concurrency tests.
   await Promise.all([User.init(), Complaint.init(), Counter.init()]);
@@ -350,12 +347,22 @@ async function main() {
   check('imageUrl contains the complaint ID', String(ki?.imageUrl).includes(ki?.complaintId));
   const kiDb = await Complaint.findOne({ complaintId: ki?.complaintId }).lean();
   check(
-    'DB: imagePublicId = civictrack-smoke/complaints/<complaintId>',
-    kiDb?.imagePublicId === `civictrack-smoke/complaints/${ki?.complaintId}`,
+    'DB: imagePublicId = civictrack-smoke/complaints/<complaintId>-<16 random chars>',
+    publicIdPattern(String(ki?.complaintId)).test(String(kiDb?.imagePublicId)),
     kiDb?.imagePublicId,
   );
   const imgFetch = await fetch(String(ki?.imageUrl));
   check('uploaded image is publicly downloadable', imgFetch.status === 200);
+  // The sequential complaint ID alone must not lead to the photo.
+  const guessed = String(ki?.imageUrl).replace(
+    /\/(CIV-\d{4}-\d{6})-[A-Za-z0-9_-]{16}(\.\w+)$/,
+    '/$1$2',
+  );
+  check(
+    'photo URL cannot be guessed from the complaint ID (404 without the random part)',
+    guessed !== String(ki?.imageUrl) && (await fetch(guessed)).status === 404,
+    guessed.replace(env.CLOUDINARY_CLOUD_NAME ?? '', '<cloud>'),
+  );
 
   const noImgForm = await call('POST', '/complaints', {
     token: alice,
@@ -509,7 +516,9 @@ async function main() {
   check('service throws the database ValidationError', dbFailure === 'ValidationError', dbFailure);
   check(
     'uploaded image was deleted from Cloudinary',
-    !(await cloudinaryResourceIds()).includes(`civictrack-smoke/complaints/${orphanId}`),
+    !(await cloudinaryResourceIds()).some((id) =>
+      id.startsWith(`civictrack-smoke/complaints/${orphanId}-`),
+    ),
   );
   check('no complaint saved', !(await Complaint.exists({ complaintId: orphanId })));
 
@@ -768,7 +777,7 @@ async function main() {
   check(
     'admin detail includes imagePublicId and citizen',
     detail.status === 200 &&
-      complaintOf(detail).imagePublicId === `civictrack-smoke/complaints/${ki.complaintId}` &&
+      publicIdPattern(String(ki.complaintId)).test(String(complaintOf(detail).imagePublicId)) &&
       (complaintOf(detail).citizen as { name?: string }).name === 'Alice Citizen',
     complaintOf(detail),
   );
@@ -992,7 +1001,7 @@ async function main() {
   check(
     'complaint and its image are still there',
     !!(await Complaint.exists({ complaintId: ki.complaintId })) &&
-      (await cloudinaryResourceIds()).includes(`civictrack-smoke/complaints/${ki.complaintId}`),
+      (await cloudinaryResourceIds()).includes(String(kiDb?.imagePublicId)),
   );
 
   /* ------------------------------------------------------------------ */

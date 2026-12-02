@@ -60,7 +60,7 @@ export function Logo({ tone = 'dark', className }: LogoProps) {
           tone === 'dark' ? 'text-white' : 'text-brand-950',
         )}
       >
-        Civic<span className={tone === 'dark' ? 'text-teal-300' : 'text-teal-600'}>Track</span>
+        Civic<span className={tone === 'dark' ? 'text-teal-300' : 'text-teal-700'}>Track</span>
       </span>
     </Link>
   );

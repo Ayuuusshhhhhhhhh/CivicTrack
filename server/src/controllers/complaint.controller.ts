@@ -1,7 +1,9 @@
 import type { Request, Response } from 'express';
 import { requireUser } from '../middleware/auth.js';
 import * as complaintService from '../services/complaint.service.js';
+import { ApiError } from '../utils/ApiError.js';
 import { sendSuccess } from '../utils/apiResponse.js';
+import { idempotencyKeySchema } from '../validators/complaint.validators.js';
 import type {
   AssignDepartmentInput,
   CreateComplaintInput,
@@ -18,12 +20,30 @@ import type {
 
 type IdParams = { complaintId: string };
 
+/**
+ * POST /api/complaints. An optional `Idempotency-Key` header makes retries
+ * safe: the first request creates the complaint (201); a retry with the
+ * same key and content returns that same complaint (200, header
+ * `Idempotent-Replayed: true`) instead of filing a duplicate.
+ */
 export async function create(req: Request, res: Response) {
-  const complaint = await complaintService.createComplaint(
+  const parsedKey = idempotencyKeySchema.safeParse(req.get('Idempotency-Key'));
+  if (!parsedKey.success) {
+    throw ApiError.validation([
+      { field: 'headers.idempotency-key', message: parsedKey.error.issues[0]!.message },
+    ]);
+  }
+  const { complaint, replayed } = await complaintService.submitComplaint(
     requireUser(req),
     req.body as CreateComplaintInput,
     req.file ? { buffer: req.file.buffer } : undefined,
+    parsedKey.data,
   );
+  if (replayed) {
+    res.set('Idempotent-Replayed', 'true');
+    sendSuccess(res, { complaint }, { status: 200, message: 'Complaint already submitted' });
+    return;
+  }
   sendSuccess(res, { complaint }, { status: 201, message: 'Complaint submitted successfully' });
 }
 
@@ -33,6 +53,10 @@ export async function listMine(req: Request, res: Response) {
     req.query as unknown as ListMyComplaintsQuery,
   );
   sendSuccess(res, { complaints: items }, { meta });
+}
+
+export async function myStats(req: Request, res: Response) {
+  sendSuccess(res, { stats: await complaintService.getMyComplaintStats(requireUser(req).id) });
 }
 
 export async function getMine(req: Request, res: Response) {

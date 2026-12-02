@@ -45,6 +45,19 @@ export const createComplaintSchema = z.object({
   locationDetails: optionalText(300, 'Location details'),
 });
 
+/**
+ * Optional Idempotency-Key header for POST /complaints. Clients send a
+ * random UUID; we accept 16-128 URL-safe characters so other generators
+ * work too, but nothing that could be confused with a query operator.
+ */
+export const idempotencyKeySchema = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9_-]{16,128}$/,
+    'Idempotency-Key must be 16-128 characters: letters, digits, "-" or "_"',
+  )
+  .optional();
+
 export const complaintIdParamsSchema = z.object({
   complaintId: z
     .string()
@@ -58,12 +71,26 @@ const pageSchema = z.coerce.number().int().min(1).max(10_000).default(1);
 const limitSchema = z.coerce.number().int().min(1).max(50).default(10);
 const searchSchema = optionalText(100, 'Search');
 
-// Dates: "2026-03-01" or a full ISO timestamp.
+/**
+ * Dates: a real calendar date "2026-03-01" (read as UTC midnight) or a full
+ * ISO 8601 timestamp with a time zone ("2026-03-01T18:30:00.000Z",
+ * "...+05:30"). Anything looser ("5", "March 1", "2026-02-31") is rejected
+ * instead of being silently reinterpreted by JavaScript's Date parser.
+ */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+function isRealDate(ymd: string): boolean {
+  const [y, m, d] = ymd.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
 const dateSchema = z.preprocess(
   (value) => (value === '' ? undefined : value),
-  z.coerce
-    .date({ error: 'Must be a valid date (YYYY-MM-DD)' })
-    .refine((d) => !Number.isNaN(d.getTime()), 'Must be a valid date (YYYY-MM-DD)')
+  z
+    .union([z.iso.date(), z.iso.datetime({ offset: true })], {
+      error: 'Must be a date (YYYY-MM-DD) or an ISO 8601 timestamp',
+    })
+    .refine((value) => !DATE_ONLY.test(value) || isRealDate(value), 'Must be a real calendar date')
+    .transform((value) => new Date(DATE_ONLY.test(value) ? `${value}T00:00:00Z` : value))
     .optional(),
 );
 

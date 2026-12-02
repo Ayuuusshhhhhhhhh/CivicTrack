@@ -1,34 +1,20 @@
 /**
- * Dev-only end-to-end checks in a real (headless) Chrome against the
- * running dev servers and the real API:
+ * Phase 4 end-to-end checks (landing, auth pages, guards, session expiry)
+ * in headless Chrome, on ISOLATED data only:
  *
- *   node client/scripts/e2e-check.mjs
+ *   npm run test:e2e            (starts dedicated servers on civictrack_smoke)
+ *   node client/scripts/e2e-check.mjs   (against servers you started on the test data)
  *
- * Creates one throwaway citizen (e2e-<run>@example.test) and deletes it
- * afterwards via a server-side helper. Uses the seeded admin from
- * server/.env for the admin checks (password is read, never printed).
+ * Before anything is written it checks that the API uses civictrack_smoke
+ * (lib/e2e-env.mjs). The admin is created in the test database by the
+ * fixtures helper; server/.env and the real seeded admin are never used.
  */
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { launch } from './browser-check.mjs';
-
-const BASE = 'http://localhost:5173';
-const here = path.dirname(fileURLToPath(import.meta.url));
-const serverEnv = Object.fromEntries(
-  readFileSync(path.join(here, '../../server/.env'), 'utf8')
-    .split(/\r?\n/)
-    .filter((l) => /^[A-Z_]+=/.test(l))
-    .map((l) => {
-      const i = l.indexOf('=');
-      return [l.slice(0, i), l.slice(i + 1).replace(/^"|"$/g, '')];
-    }),
-);
-
+import { BASE, assertApiIsIsolated, fixtures } from './lib/e2e-env.mjs';
 const run = Date.now().toString(36);
 const email = `e2e-${run}@example.test`;
 const PASSWORD = 'E2e-test-pass1';
+const testAdmin = { email: `e2e-admin-${run}@example.test`, password: 'E2e-admin-pass1' };
 let passed = 0;
 let failed = 0;
 const check = (name, ok, info) => {
@@ -84,6 +70,11 @@ async function key(k, code = k) {
 }
 
 try {
+  console.log('\nIsolation');
+  console.log('  ' + fixtures('wipe'));
+  await assertApiIsIsolated();
+  console.log('  ' + fixtures('create-admin', testAdmin.email, testAdmin.password));
+
   /* ------------------------------------------------------------ */
   console.log('\nLanding page (1440px)');
   await page.viewport(1440, 900);
@@ -416,8 +407,8 @@ try {
 
   console.log('\nAdmin');
   await page.goto(`${BASE}/login`);
-  await type('input[name="email"]', serverEnv.ADMIN_EMAIL);
-  await type('input[name="password"]', serverEnv.ADMIN_PASSWORD);
+  await type('input[name="email"]', testAdmin.email);
+  await type('input[name="password"]', testAdmin.password);
   await click('button[type="submit"]');
   check(
     'admin login lands on /admin',
@@ -434,6 +425,11 @@ try {
   check(
     'admin opening /dashboard is sent to /admin',
     await waitFor(`location.pathname === '/admin'`),
+  );
+  // The shell is a lazy chunk: wait for it before using its Log out button.
+  await waitFor(
+    `[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Log out')`,
+    10000,
   );
   await clickText('button', 'Log out');
   await waitFor(`location.pathname === '/login'`);
@@ -464,21 +460,8 @@ try {
 } finally {
   await page.close();
   try {
-    const out = execFileSync(
-      process.execPath,
-      ['--import', 'tsx', 'tests/smoke/cleanupE2e.ts', email],
-      {
-        cwd: path.join(here, '../../server'),
-        encoding: 'utf8',
-      },
-    );
-    console.log(
-      '\n' +
-        out
-          .split('\n')
-          .filter((l) => l.startsWith('[cleanup]'))
-          .join('\n'),
-    );
+    // Only the civictrack_smoke database (citizenFixtures verifies it).
+    console.log('\n' + fixtures('wipe'));
   } catch (err) {
     console.error('cleanup failed', err.message);
   }

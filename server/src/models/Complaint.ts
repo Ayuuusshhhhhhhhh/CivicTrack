@@ -43,6 +43,10 @@ export interface IComplaint {
   remarksUpdatedBy?: Types.ObjectId;
   remarksUpdatedAt?: Date;
   statusHistory: IStatusHistoryEntry[];
+  /** Client-generated Idempotency-Key of the request that created this complaint (internal). */
+  submissionKey?: string;
+  /** SHA-256 of that request's content, to detect a key reused for a different payload (internal). */
+  submissionHash?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -83,23 +87,54 @@ const complaintSchema = new Schema<IComplaint>(
     remarksUpdatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     remarksUpdatedAt: { type: Date },
     statusHistory: { type: [statusHistorySchema], default: [] },
+    // Idempotency bookkeeping. Never returned by the API (the serializers
+    // are allowlists) and not loaded unless explicitly selected.
+    submissionKey: { type: String, select: false, immutable: true },
+    submissionHash: { type: String, select: false, immutable: true },
   },
   { timestamps: true },
 );
 
 /**
- * Indexes, each matching a real query:
+ * Indexes, each matching a real query. List queries sort by
+ * { <field>: dir, _id: dir } (the _id tiebreaker keeps pages stable), so
+ * every sort index ends in _id; without it MongoDB must sort in memory
+ * after reading every matching document. Indexes are walked in either
+ * direction, so one index serves newest-first and oldest-first.
+ *
  * - complaintId (unique): lookups by public ID, and the final guarantee
  *   against duplicate IDs.
- * - citizen + createdAt: "my complaints, newest first", the citizen dashboard.
- * - status + createdAt: admin queue filtered by status.
- * - category, assignedDepartment, createdAt: admin filters and date ranges.
+ * - citizen + createdAt: "my complaints", the citizen dashboard and stats.
+ * - status + createdAt: admin queue filtered by status ("oldest pending").
+ * - category / assignedDepartment + createdAt: admin filters, newest first.
+ * - createdAt: the unfiltered admin list, date ranges and analytics.
+ * - updatedAt: "recently updated" (admin overview and sort option).
+ *
+ * Measured before/after on 20,000 complaints: see docs/ARCHITECTURE.md.
  */
 complaintSchema.index({ complaintId: 1 }, { unique: true });
-complaintSchema.index({ citizen: 1, createdAt: -1 });
-complaintSchema.index({ status: 1, createdAt: -1 });
-complaintSchema.index({ category: 1 });
-complaintSchema.index({ assignedDepartment: 1 });
-complaintSchema.index({ createdAt: -1 });
+complaintSchema.index({ citizen: 1, createdAt: -1, _id: -1 });
+complaintSchema.index({ status: 1, createdAt: -1, _id: -1 });
+complaintSchema.index({ category: 1, createdAt: -1, _id: -1 });
+complaintSchema.index({ assignedDepartment: 1, createdAt: -1, _id: -1 });
+complaintSchema.index({ createdAt: -1, _id: -1 });
+complaintSchema.index({ updatedAt: -1, _id: -1 });
+/**
+ * Idempotency: one complaint per (citizen, Idempotency-Key). This is what
+ * makes two simultaneous retries of the same submission produce a single
+ * complaint; the loser gets a duplicate-key error and returns the winner.
+ *
+ * Partial, not sparse: only documents whose submissionKey is a string are
+ * indexed. Complaints created before Phase 7 (or without the header) have
+ * no key and are simply not in the index, so they can never collide.
+ */
+complaintSchema.index(
+  { citizen: 1, submissionKey: 1 },
+  {
+    unique: true,
+    name: 'citizen_submissionKey_unique',
+    partialFilterExpression: { submissionKey: { $type: 'string' } },
+  },
+);
 
 export const Complaint = model<IComplaint>('Complaint', complaintSchema);

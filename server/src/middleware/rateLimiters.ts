@@ -32,6 +32,28 @@ export const loginLimiter = rateLimit({
     next(ApiError.tooManyRequests('Too many login attempts. Please try again in 15 minutes.')),
 });
 
+/**
+ * Login, per IP across all emails: 100 failed attempts per 15 minutes.
+ * The per-email limiter above stops guessing one account's password; this
+ * one stops a single IP from trying a few passwords against thousands of
+ * accounts (credential stuffing). 100 leaves room for a shared office or
+ * campus network where many people mistype at once.
+ */
+export const loginIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+  handler: (_req, _res, next) =>
+    next(
+      ApiError.tooManyRequests(
+        'Too many failed login attempts from this network. Please try again in 15 minutes.',
+      ),
+    ),
+});
+
 /** Registration: 10 accounts per hour per IP, to slow down bulk sign-ups. */
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

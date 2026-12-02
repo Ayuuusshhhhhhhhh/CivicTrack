@@ -54,7 +54,7 @@ export default function ComplaintDetailPage() {
   const backLink = (
     <Link
       to={back.to}
-      className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-slate-500 transition-colors hover:text-slate-900"
+      className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-slate-600 transition-colors hover:text-slate-900"
     >
       <ArrowLeft className="size-4" aria-hidden />
       {back.label}
@@ -158,7 +158,7 @@ function ComplaintDetail({
           </h1>
           <StatusBadge status={complaint.status} className="self-start px-3 py-1 text-[13px]" />
         </div>
-        <p className="mt-2 text-[13.5px] text-slate-500">
+        <p className="mt-2 text-[13.5px] text-slate-600">
           Submitted{' '}
           <time dateTime={complaint.createdAt}>{formatDateTime(complaint.createdAt)}</time>
           <span aria-hidden> · </span>
@@ -196,7 +196,7 @@ function ComplaintDetail({
               </Fact>
             </dl>
             <div className="mt-6 border-t border-slate-100 pt-5">
-              <h3 className="text-[12px] font-semibold tracking-[0.06em] text-slate-400 uppercase">
+              <h3 className="text-[12px] font-semibold tracking-[0.06em] text-slate-500 uppercase">
                 Description
               </h3>
               <p className="mt-2 text-[14.5px] leading-relaxed whitespace-pre-line text-slate-700">
@@ -236,7 +236,7 @@ function ComplaintDetail({
                 {complaint.adminRemarks}
               </p>
               {complaint.remarksUpdatedAt ? (
-                <p className="mt-3 text-[12px] text-slate-400">
+                <p className="mt-3 text-[12px] text-slate-500">
                   Updated{' '}
                   <time dateTime={complaint.remarksUpdatedAt}>
                     {formatDateTime(complaint.remarksUpdatedAt)}

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { UploadApiResponse } from 'cloudinary';
 import { COMPLAINT_IMAGE_FOLDER, getCloudinary } from '../config/cloudinary.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -38,6 +39,19 @@ export function isImageStorageEnabled(): boolean {
  * IMAGE_UPLOAD_FAILED if Cloudinary rejects or times out. The client never
  * sees Cloudinary's raw error.
  */
+/**
+ * Random part of every new public ID: 12 bytes (96 bits) as 16 URL-safe
+ * characters. Complaint IDs are sequential, so without it anyone who knows
+ * the cloud name (visible in every image URL) could guess the URL of every
+ * complaint photo.
+ *
+ * This only makes URLs unguessable. It is NOT access control: anyone who
+ * has a URL can open the image, and URLs can be shared or leaked.
+ */
+export function randomImageSuffix(): string {
+  return randomBytes(12).toString('base64url');
+}
+
 export async function uploadImage(buffer: Buffer, name: string): Promise<StoredImage> {
   const cloudinary = getCloudinary();
   if (!cloudinary) {
@@ -52,7 +66,7 @@ export async function uploadImage(buffer: Buffer, name: string): Promise<StoredI
       const stream = cloudinary.uploader.upload_stream(
         {
           folder: COMPLAINT_IMAGE_FOLDER,
-          public_id: name,
+          public_id: `${name}-${randomImageSuffix()}`,
           resource_type: 'image',
           overwrite: false,
           // Cloudinary re-checks the format server-side.

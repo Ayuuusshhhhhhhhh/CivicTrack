@@ -11,11 +11,11 @@
 import type { Types } from 'mongoose';
 import * as h from './helpers.js';
 
-process.env.MONGODB_DB_NAME = 'civictrack_smoke';
-process.env.CLOUDINARY_FOLDER = 'civictrack-smoke';
+await import('../support/testEnv.js');
+const isolation = await import('../support/isolation.js');
 
 const { default: mongoose } = await import('mongoose');
-const { connectDatabase, disconnectDatabase } = await import('../../src/config/db.js');
+const { disconnectDatabase } = await import('../../src/config/db.js');
 const { User } = await import('../../src/models/User.js');
 const { Complaint } = await import('../../src/models/Complaint.js');
 const { check, section } = h;
@@ -52,11 +52,10 @@ const analytics = async (q: string, token: string) => {
   return { res, a: res.body.data?.analytics as Analytics | undefined };
 };
 
+const WIPE_IMAGES = false; // this suite uploads no images
 async function wipe() {
-  if (mongoose.connection.name !== SMOKE_DB) {
-    throw new Error(`Refusing to wipe database "${mongoose.connection.name}"`);
-  }
-  await mongoose.connection.dropDatabase();
+  // Re-verifies the config and the live connection before deleting anything.
+  await isolation.wipeTestData({ cloudinary: WIPE_IMAGES });
 }
 
 let seq = 900000;
@@ -128,7 +127,7 @@ async function insert(opts: {
 }
 
 async function main() {
-  await connectDatabase();
+  await isolation.connectTestDatabase();
   await wipe();
   await Promise.all([User.init(), Complaint.init()]);
 

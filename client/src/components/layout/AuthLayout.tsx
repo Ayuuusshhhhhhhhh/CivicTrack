@@ -82,8 +82,11 @@ const promises = [
 
 function BrandPanel() {
   return (
+    // Decorative: hidden from assistive tech, and `inert` so its logo link
+    // can't take keyboard focus either (the form has its own home link).
     <aside
       aria-hidden
+      inert
       className="bg-ink-900 relative hidden overflow-hidden border-r border-white/[0.06] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16"
     >
       <div className="absolute inset-0 -z-0 bg-[radial-gradient(90%_70%_at_20%_0%,#0f2347_0%,transparent_60%)]" />

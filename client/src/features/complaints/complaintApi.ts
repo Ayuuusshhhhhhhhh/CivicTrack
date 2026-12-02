@@ -3,6 +3,8 @@ import { api, type ApiSuccess, type PaginationMeta } from '@/lib/api';
 import {
   SORT_OPTIONS,
   type CitizenComplaint,
+  type CitizenComplaintSummary,
+  type ComplaintStatus,
   type CreateComplaintPayload,
   type ListMyComplaintsParams,
 } from '@/types/complaint';
@@ -14,7 +16,7 @@ import {
  */
 
 export interface ComplaintPage {
-  complaints: CitizenComplaint[];
+  complaints: CitizenComplaintSummary[];
   meta: PaginationMeta;
 }
 
@@ -24,19 +26,22 @@ export async function listMyComplaints(
   signal?: AbortSignal,
 ): Promise<ComplaintPage> {
   const sort = SORT_OPTIONS[params.sort ?? 'newest'];
-  const res = await api.get<ApiSuccess<{ complaints: CitizenComplaint[] }>>('/complaints/my', {
-    signal,
-    params: {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      sortBy: sort.sortBy,
-      order: sort.order,
-      // Axios drops undefined values, so unset filters never reach the URL.
-      status: params.status,
-      category: params.category,
-      search: params.search?.trim() || undefined,
+  const res = await api.get<ApiSuccess<{ complaints: CitizenComplaintSummary[] }>>(
+    '/complaints/my',
+    {
+      signal,
+      params: {
+        page: params.page ?? 1,
+        limit: params.limit ?? 10,
+        sortBy: sort.sortBy,
+        order: sort.order,
+        // Axios drops undefined values, so unset filters never reach the URL.
+        status: params.status,
+        category: params.category,
+        search: params.search?.trim() || undefined,
+      },
     },
-  });
+  );
   const meta = res.data.meta ?? {
     page: 1,
     limit: params.limit ?? 10,
@@ -58,6 +63,19 @@ export async function getMyComplaint(
   return res.data.data.complaint;
 }
 
+export interface MyComplaintStats {
+  total: number;
+  byStatus: Record<ComplaintStatus, number>;
+}
+
+/** GET /complaints/my/stats: the citizen's own counts, by status. */
+export async function getMyComplaintStats(signal?: AbortSignal): Promise<MyComplaintStats> {
+  const res = await api.get<ApiSuccess<{ stats: MyComplaintStats }>>('/complaints/my/stats', {
+    signal,
+  });
+  return res.data.data.stats;
+}
+
 /**
  * POST /complaints.
  * - Without a photo: JSON body.
@@ -71,9 +89,13 @@ export async function createComplaint(
   payload: CreateComplaintPayload,
   image: File | null,
   onUploadProgress?: (fraction: number) => void,
+  idempotencyKey?: string,
 ): Promise<CitizenComplaint> {
   const body = image ? toFormData(payload, image) : payload;
   const res = await api.post<ApiSuccess<{ complaint: CitizenComplaint }>>('/complaints', body, {
+    // Same key on a retry = same complaint. The server returns the one it
+    // already stored instead of filing a duplicate.
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     // Uploads over slow mobile connections need longer than the default 15 s.
     timeout: image ? 120_000 : 30_000,
     onUploadProgress: image

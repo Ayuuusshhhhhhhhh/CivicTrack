@@ -11,36 +11,17 @@
  * only the civictrack_smoke database and civictrack-smoke/ folder through
  * server/tests/smoke/citizenFixtures.ts, which refuses any other database.
  */
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { launch } from './browser-check.mjs';
+import { BASE, assertApiIsIsolated, fixtures } from './lib/e2e-env.mjs';
 import { createHelpers, sleep } from './lib/page-helpers.mjs';
 
-const BASE = 'http://localhost:5173';
-const here = path.dirname(fileURLToPath(import.meta.url));
-const serverDir = path.join(here, '../../server');
 const shotsDir = process.argv[2] ?? path.join(tmpdir(), 'ct-phase5');
 const filesDir = path.join(tmpdir(), 'ct-phase5-files');
 mkdirSync(shotsDir, { recursive: true });
 mkdirSync(filesDir, { recursive: true });
-
-function fixtures(...args) {
-  const out = execFileSync(
-    process.execPath,
-    ['--import', 'tsx', 'tests/smoke/citizenFixtures.ts', ...args],
-    {
-      cwd: serverDir,
-      encoding: 'utf8',
-    },
-  );
-  return out
-    .split('\n')
-    .filter((l) => l.startsWith('[fixtures]'))
-    .join('\n');
-}
 
 let passed = 0;
 let failed = 0;
@@ -142,6 +123,7 @@ try {
   /* ---------------------------------------------------------------- */
   section('Isolation');
   console.log('  ' + fixtures('wipe'));
+  await assertApiIsIsolated();
   // Real PNG photos, captured by Chrome itself so the test is self-contained.
   for (const [file, w, hgt] of [
     [realPng, 1200, 800],
@@ -173,11 +155,11 @@ try {
     await waitFor(`document.body.innerText.includes("You haven't reported anything yet")`),
   );
   const zeroCards = await js(
-    `[...document.querySelectorAll('a[aria-label*="View these complaints"]')].map(a => a.getAttribute('aria-label'))`,
+    `[...document.querySelectorAll('a[data-stat]')].map(a => a.dataset.value)`,
   );
   check(
     'four stat cards show real 0 counts',
-    zeroCards.length === 4 && zeroCards.every((l) => l.includes(': 0.')),
+    zeroCards.length === 4 && zeroCards.every((v) => v === '0'),
     zeroCards,
   );
   await shot('1440-dashboard-new');
@@ -488,9 +470,11 @@ try {
   /* ---------------------------------------------------------------- */
   section('Dashboard statistics (real counts)');
   await page.goto(`${BASE}/dashboard`);
-  await waitFor(`document.querySelectorAll('a[aria-label*="View these complaints"]').length === 4`);
+  await waitFor(
+    `[...document.querySelectorAll('a[data-stat]')].filter(a => /^\\d+$/.test(a.dataset.value)).length === 4`,
+  );
   const cards = await js(
-    `Object.fromEntries([...document.querySelectorAll('a[aria-label*="View these complaints"]')].map(a => [a.getAttribute('href'), Number(a.getAttribute('aria-label').match(/: (\\d+)\\./)[1])]))`,
+    `Object.fromEntries([...document.querySelectorAll('a[data-stat]')].map(a => [a.getAttribute('href'), Number(a.dataset.value)]))`,
   );
   const count = async (q) => (await apiGet(`/complaints/my?limit=1${q}`)).body.meta.total;
   const expected = {
@@ -520,29 +504,34 @@ try {
     ),
   );
 
-  section('Partial statistics failure');
-  await intercept((req) =>
-    req.url.includes('/api/complaints/my') &&
-    req.url.includes('status=in_progress') &&
-    req.url.includes('limit=1')
-      ? {
-          status: 500,
-          body: { success: false, error: { code: 'INTERNAL_ERROR', message: 'boom' } },
-        }
-      : null,
-  );
+  section('Statistics failure (single stats request)');
+  let statsRequests = 0;
+  let countRequests = 0;
+  await intercept((req) => {
+    if (/\/api\/complaints\/my\?.*limit=1(&|$)/.test(req.url)) countRequests++;
+    if (!req.url.includes('/api/complaints/my/stats')) return null;
+    statsRequests++;
+    return {
+      status: 500,
+      body: { success: false, error: { code: 'INTERNAL_ERROR', message: 'boom' } },
+    };
+  });
   await page.goto(`${BASE}/dashboard`);
   check(
-    'failed count shows as unavailable (dash), not 0',
-    await waitFor(`document.querySelector('a[aria-label="In progress: unavailable"]')`),
+    'every count shows as unavailable (dash), never 0',
+    await waitFor(
+      `document.querySelectorAll('a[data-stat][data-value="unavailable"]').length === 4`,
+    ),
   );
+  // Dev StrictMode mounts effects twice (the first request is aborted), so up to 2.
   check(
-    'other counts still shown',
-    await js(`!!document.querySelector('a[aria-label^="Total complaints: 13"]')`),
+    'overview asks one stats endpoint, not four list counts',
+    statsRequests >= 1 && statsRequests <= 2 && countRequests === 0,
+    { statsRequests, countRequests },
   );
   check(
     'explains and offers retry',
-    (await text()).includes('Some counts are unavailable') &&
+    (await text()).includes("Couldn't load your counts") &&
       (await js(
         `!![...document.querySelectorAll('button')].find(b => b.textContent.includes('Retry'))`,
       )),
@@ -550,11 +539,11 @@ try {
   await stopIntercept();
   await clickText('button', 'Retry');
   check(
-    'retry recovers the count',
-    await waitFor(`document.querySelector('a[aria-label^="In progress: 1."]')`),
-  );
-
-  /* ---------------------------------------------------------------- */
+    'retry recovers the counts',
+    await waitFor(
+      `document.querySelector('a[data-stat="in_progress"][data-value="1"]') && document.querySelector('a[data-stat="total"][data-value="13"]')`,
+    ),
+  ); /* ---------------------------------------------------------------- */
   section('My Complaints: pagination, filters, search, sort, URL state');
   await page.goto(`${BASE}/dashboard/complaints`);
   check(
@@ -811,7 +800,7 @@ try {
       [
         'dashboard',
         '/dashboard',
-        `document.querySelectorAll('a[aria-label*="View these complaints"]').length === 4`,
+        `[...document.querySelectorAll('a[data-stat]')].filter(a => /^\\d+$/.test(a.dataset.value)).length === 4`,
       ],
       ['complaints', '/dashboard/complaints', `document.body.innerText.includes('of 13')`],
       [

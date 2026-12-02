@@ -318,7 +318,7 @@ function DepartmentSection({ complaint, busy, fieldError, onAssign }: ManagePane
       {closed ? (
         <p className="text-[13px] text-slate-600">
           {current ? DEPARTMENT_LABELS[current] : 'Not assigned'}
-          <span className="block text-[12px] text-slate-400">
+          <span className="block text-[12px] text-slate-500">
             Closed complaints can't be reassigned.
           </span>
         </p>

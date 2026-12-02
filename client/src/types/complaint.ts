@@ -77,6 +77,13 @@ export interface CitizenComplaint {
   updatedAt: string;
 }
 
+/**
+ * A row in a list response. Lists omit the description and the status
+ * history (not shown in lists, and the bulk of each record); open the
+ * complaint to get the full CitizenComplaint.
+ */
+export type CitizenComplaintSummary = Omit<CitizenComplaint, 'description' | 'statusHistory'>;
+
 /** Exactly what the create endpoint accepts. No status, citizen or admin fields. */
 export interface CreateComplaintPayload {
   title: string;

@@ -17,7 +17,7 @@ import { ButtonLink } from '@/components/ui/Button';
 import { ErrorState, Skeleton } from '@/components/ui/Feedback';
 import { useAuth } from '@/context/auth-context';
 import { AdminComplaintCards } from '@/features/admin/components/AdminComplaintList';
-import { TrendChart } from '@/features/admin/components/charts';
+import { Sparkline } from '@/features/admin/components/Sparkline';
 import { addDaysYmd, browserTimeZone, formatYmdShort, todayYmd } from '@/features/admin/dates';
 import { useAdminAnalytics, useAdminStats, useAllComplaints } from '@/features/admin/hooks';
 import { ComplaintListSkeleton } from '@/features/complaints/components/ComplaintListItems';
@@ -179,13 +179,8 @@ export default function AdminOverview() {
             <ErrorState compact message={getErrorMessage(trend.error)} onRetry={trend.retry} />
           ) : trend.data ? (
             <>
-              <TrendChart
-                data={trend.data.trend}
-                bucket={trend.data.range.bucket}
-                height={120}
-                compact
-              />
-              <div className="mt-1.5 flex justify-between text-[11.5px] text-slate-400" aria-hidden>
+              <Sparkline data={trend.data.trend} height={120} />
+              <div className="mt-1.5 flex justify-between text-[11.5px] text-slate-500" aria-hidden>
                 <span>{formatYmdShort(trend.data.range.from)}</span>
                 <span>Today</span>
               </div>
@@ -241,7 +236,10 @@ function KpiCard({ kpi, stats, loading }: { kpi: Kpi; stats?: AdminStats; loadin
       </div>
       <div className="mt-4">
         {loading || !stats ? (
-          <Skeleton className="h-8 w-14" />
+          <>
+            <Skeleton className="h-8 w-14" />
+            <span className="sr-only">Loading</span>
+          </>
         ) : (
           <p
             className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] text-slate-900 tabular-nums"
@@ -252,8 +250,9 @@ function KpiCard({ kpi, stats, loading }: { kpi: Kpi; stats?: AdminStats; loadin
         )}
         <p className="mt-2 text-[13px] font-medium text-slate-600">{kpi.label}</p>
         {stats && kpi.hint ? (
-          <p className="mt-0.5 truncate text-[12px] text-slate-400">{kpi.hint(stats)}</p>
+          <p className="mt-0.5 truncate text-[12px] text-slate-500">{kpi.hint(stats)}</p>
         ) : null}
+        {kpi.href ? <span className="sr-only">. View these complaints</span> : null}
       </div>
     </>
   );
@@ -267,9 +266,8 @@ function KpiCard({ kpi, stats, loading }: { kpi: Kpi; stats?: AdminStats; loadin
     <Link
       to={kpi.href}
       className={cn(className, 'hover:shadow-elevated hover:-translate-y-0.5')}
-      aria-label={
-        stats ? `${kpi.label}: ${kpi.value(stats)}. View these complaints` : `${kpi.label}: loading`
-      }
+      // Accessible name = visible text + "View these complaints" (WCAG 2.5.3).
+      data-kpi-card={kpi.key}
     >
       {body}
     </Link>

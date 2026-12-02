@@ -185,11 +185,14 @@ No multi-document transaction is needed.
 
 1. Multer reads the file into memory: 1 file, max 5 MB, `image/jpeg|png|webp`.
 2. The file's first bytes are checked for a JPEG/PNG/WebP signature. Client MIME types aren't trusted.
-3. zod validates the text fields.
-4. The complaint ID is reserved.
-5. The image is uploaded with `upload_stream` to `<CLOUDINARY_FOLDER>/complaints/<complaintId>`,
-   capped at 2000px, https only.
-6. The complaint is saved. If saving fails, the image is deleted (best effort; a failed delete is logged).
+3. Metadata is stripped (Phase 7, `utils/imageMetadata.ts`): EXIF/GPS, XMP, IPTC and comments.
+   A non-default EXIF orientation is written back as a one-tag EXIF block. Files whose structure
+   can't be parsed are rejected as `INVALID_FILE_TYPE`.
+4. zod validates the text fields.
+5. The complaint ID is reserved.
+6. The image is uploaded with `upload_stream` to
+   `<CLOUDINARY_FOLDER>/complaints/<complaintId>-<16 random chars>`, capped at 2000px, https only.
+7. The complaint is saved. If saving fails, the image is deleted (best effort; a failed delete is logged).
 
 | Case                                             | Response                                                                       |
 | ------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -202,7 +205,10 @@ No multi-document transaction is needed.
 
 ### Tests
 
-- `npm run test:smoke:cloudinary -w server`: real upload, URL and public ID checks, download, delete.
+See "Testing" in the Phase 7 section for the full list.
+
+- `npm run test:smoke:cloudinary -w server`: real upload, URL and public ID checks, download,
+  delete, and EXIF/GPS removal.
 - `npm run test:smoke:complaints -w server`: starts its own API servers on the separate
   `civictrack_smoke` database and `civictrack-smoke` Cloudinary folder. One server is normal,
   one has Cloudinary disabled, one has a wrong secret. Both are wiped before and after, so
@@ -255,12 +261,13 @@ temporary workspace page already does. `useDocumentMeta(title, theme)` sets
 
 ### Dev verification scripts (`client/scripts/`)
 
-These need the dev servers running and use a local Chrome, with no dependencies:
+They use a local Chrome over the DevTools protocol, with no browser-automation dependency.
+Run them with `npm run test:e2e` (Phase 7), which starts dedicated servers on the test data.
 
-- `browser-check.mjs`: screenshots at 1440, 1024, 768 and 390px, plus a log of console errors.
-- `e2e-check.mjs`: real register, login and logout, the route guards, token persistence,
-  the mobile menu and keyboard behaviour. It creates one `e2e-*@example.test` citizen and
-  deletes it afterwards.
+- `browser-check.mjs`: the Chrome driver, plus screenshots at 1440, 1024, 768 and 390px.
+- `e2e-check.mjs`: register, login and logout, route guards, token persistence, the mobile
+  menu and keyboard behaviour. Since Phase 7 it runs on `civictrack_smoke` with an admin
+  created there, and no longer reads `server/.env`.
 
 ## Citizen app (Phase 5)
 
@@ -269,12 +276,12 @@ These need the dev servers running and use a local Chrome, with no dependencies:
 `/dashboard` is a layout route: `RequireAuth role=citizen` and then `AppShell` (sidebar, mobile
 drawer and content container). The pages are code-split and render into the shell's `<Outlet>`:
 
-| Path                                 | Page                 | API                                                                             |
-| ------------------------------------ | -------------------- | ------------------------------------------------------------------------------- |
-| `/dashboard`                         | Overview             | 4× `GET /complaints/my?limit=1[&status]` for counts, plus `?limit=5` for recent |
-| `/dashboard/report`                  | Report form          | `POST /complaints` (JSON, or multipart with `image`)                            |
-| `/dashboard/complaints`              | List                 | `GET /complaints/my` with page, filter, search and sort params                  |
-| `/dashboard/complaints/:complaintId` | Details and timeline | `GET /complaints/my/:id` (404 if missing or not owned)                          |
+| Path                                 | Page                 | API                                                                         |
+| ------------------------------------ | -------------------- | --------------------------------------------------------------------------- |
+| `/dashboard`                         | Overview             | `GET /complaints/my/stats` for counts (Phase 7), plus `?limit=5` for recent |
+| `/dashboard/report`                  | Report form          | `POST /complaints` (JSON, or multipart with `image`)                        |
+| `/dashboard/complaints`              | List                 | `GET /complaints/my` with page, filter, search and sort params              |
+| `/dashboard/complaints/:complaintId` | Details and timeline | `GET /complaints/my/:id` (404 if missing or not owned)                      |
 
 ### Data fetching
 
@@ -283,9 +290,9 @@ drawer and content container). The pages are code-split and render into the shel
   signal wasn't aborted. Loading is derived from whether the stored result belongs to the
   current request, so `setState` is never called synchronously in an effect.
 - `features/complaints/complaintApi.ts` holds every complaint request. Pages never call Axios directly.
-- **Statistics:** four parallel `limit=1` requests read `meta.total`. Promise.allSettled means a
-  failed count shows as "—" (unavailable), never as 0. The total has no status filter, so it
-  includes rejected complaints.
+- **Statistics:** one `GET /complaints/my/stats` request (Phase 7; it replaced four `limit=1`
+  list requests). If it fails, every card shows "—" (unavailable), never 0, with a Retry. The
+  total includes rejected complaints.
 
 ### URL state (My Complaints)
 
@@ -300,20 +307,221 @@ drawer and content container). The pages are code-split and render into the shel
 ### Submission
 
 1. Client validation mirrors the server's zod rules.
-2. A ref lock blocks double submits. This works only within the tab; there is no server-side idempotency key.
+2. A ref lock blocks double submits in the tab. Each filled-in form also has an
+   `Idempotency-Key` (Phase 7), kept across retries, so a lost response can't create a duplicate.
 3. The request goes as JSON without a photo, or multipart with one; the browser sets the boundary.
 4. Upload progress (0–100%) is shown separately from "Saving your report…", which lasts until the 201 response arrives.
 5. Errors map to fields (422), the photo field (400/413) or form-level messages (502/503/429).
-6. A request with no response at all is not retried; the user is told to check My complaints first.
+6. A request with no response at all is not retried automatically. The user is told that
+   submitting again is safe (same key, same complaint) and can check My complaints.
 7. On success the page shows the server's `complaintId`. Navigating away is guarded with
    `useBlocker` (in-app) and `beforeunload` (reload or close) while the form has unsaved input.
 
 ### Test data isolation
 
-`client/scripts/citizen-e2e.mjs` runs against dev servers started with
-`MONGODB_DB_NAME=civictrack_smoke` and `CLOUDINARY_FOLDER=civictrack-smoke`.
-`server/tests/smoke/citizenFixtures.ts` refuses to run against any other database, and it wipes only
-that database and the `civictrack-smoke/` folder.
+Superseded by Phase 7: every automated test now uses the isolated data, through one guard.
+See "Test data isolation" in the Phase 7 section.
+
+## Admin app (Phase 6)
+
+`/admin` is the admin layout (`RequireAuth role=admin` + `AppShell workspace="admin"`).
+
+| Path                             | Page       | API                                                                    |
+| -------------------------------- | ---------- | ---------------------------------------------------------------------- |
+| `/admin`                         | Overview   | `GET /admin/stats`, `GET /admin/analytics` (14 days), 2 list requests  |
+| `/admin/complaints`              | Management | `GET /complaints` with URL-driven filters, sort and pagination         |
+| `/admin/complaints/:complaintId` | Detail     | `GET /complaints/:id`, `PATCH .../status`, `.../assign`, `.../remarks` |
+| `/admin/analytics`               | Analytics  | `GET /admin/analytics?from&to&tz`                                      |
+
+- **Definitions:** open = pending + in progress; rejected counts as closed. Resolution rate =
+  resolved / all complaints (null with no complaints). Time to resolve = the first history
+  entry that reached `resolved`, minus `createdAt` (average, and MongoDB's approximate
+  `$median`), shown as N/A without data.
+- **Time zones:** analytics take inclusive calendar dates plus an IANA zone. The server turns
+  local midnight into instants and buckets with `$dateTrunc` in that zone (daily up to 92
+  days, ISO weeks beyond, max 366 days) and fills empty buckets with zeros.
+- **Concurrent edits:** status changes are compare-and-swap on the current status (409
+  `STATUS_CONFLICT` if someone else changed it). The page allows one mutation at a time and
+  keeps whichever copy has the newer `updatedAt`. Remarks and department assignment are
+  last-write-wins.
+- **Charts:** Recharts, loaded only by the analytics page. The overview sparkline is a small
+  inline SVG (`Sparkline.tsx`, Phase 7).
+
+## Integration, security, testing and performance (Phase 7)
+
+### Security review
+
+| Area                | Finding                                                                                    | Change                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Dependencies        | `npm audit`: 0 vulnerabilities (before and after adding the test tools)                    | none                                                                        |
+| Secrets             | none in tracked files or git history; `.env` never committed                               | none                                                                        |
+| JWT                 | HS256 pinned, issuer/audience/expiry checked, role read from the database per request      | none                                                                        |
+| Ownership / roles   | citizen queries always filter by the caller; foreign IDs return 404                        | none                                                                        |
+| Input validation    | zod allowlists; admin list dates accepted `"5"` and turned `2026-02-31` into March         | strict `YYYY-MM-DD` or ISO-8601-with-offset dates                           |
+| Body parser errors  | oversized JSON returned **500** with a stack trace (development)                           | 413 `PAYLOAD_TOO_LARGE`, 400, 415 mapped explicitly                         |
+| Database outage     | requests hung ~10 s, then 500                                                              | 503 `DATABASE_UNAVAILABLE` immediately (health stays reachable)             |
+| Photo privacy       | Cloudinary keeps EXIF/GPS (verified with a test photo)                                     | metadata stripped on the server before upload                               |
+| Photo URLs          | public IDs were the sequential complaint ID, so every photo URL was guessable              | `<complaintId>-<96 random bits>` for new uploads; existing photos unchanged |
+| Login brute force   | limit was per IP + email only                                                              | added 100 failed logins / 15 min per IP across all emails                   |
+| Return-to redirects | `//host` passed the "starts with /" check (not exploitable: value comes from router state) | `isSafeReturnPath` rejects `//` and `/\`                                    |
+
+**Not access control:** random photo IDs only make URLs unguessable. Anyone who has a URL can
+open the image, and URLs can be forwarded. Private photos would need Cloudinary authenticated
+delivery with signed, expiring URLs (a paid-tier feature on some plans), so this was not done.
+
+### Test data isolation
+
+- `server/tests/support/testEnv.ts` runs first in every test process and sets
+  `MONGODB_DB_NAME=civictrack_smoke` and `CLOUDINARY_FOLDER=civictrack-smoke`. Node's
+  `loadEnvFile` never overrides variables that are already set, so `server/.env` can't undo it.
+- `server/tests/support/isolation.ts` is the only place that deletes test data. Before every
+  wipe or delete it checks the parsed config **and** the live connection's database name, and
+  throws otherwise. Child API servers started by tests get their settings from
+  `isolatedChildEnv`, which refuses non-test values.
+- Browser suites call `assertApiIsIsolated()` before writing anything: they create an account
+  directly in `civictrack_smoke` and log in with it through the API. An API on another
+  database doesn't know that account, so the suite stops having written nothing.
+- The auth smoke test and the Phase 4 e2e used to create and delete users in the real
+  database, and the Phase 4 e2e read the real admin password from `server/.env`. Both now run
+  on the test database, with their own admin created there.
+
+### Testing
+
+| Command                                       | What runs                                                                                |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm test`                                    | server Vitest (unit + Supertest integration) and client Vitest (jsdom + RTL)             |
+| `npm run test:unit -w server`                 | server tests that need no database or network                                            |
+| `npm run test:smoke`                          | Cloudinary, complaints and admin smoke scripts (kept as scripts)                         |
+| `npm run test:e2e`                            | browser suites: `phase4`, `citizen`, `admin`, `a11y` (pick some with `-- citizen admin`) |
+| `npm run test:all`                            | all of the above                                                                         |
+| `npm run perf:bundle`, `npm run perf:queries` | the measurements below                                                                   |
+
+`scripts/run-e2e.mjs` fixes the causes of the flaky Phase 6 runs:
+
+- **Rate-limit interference:** every suite gets a fresh API process, so in-memory counters
+  start at zero. Vitest runs each test file in a fresh module context for the same reason.
+- **Leftover processes:** it spawns the API and Vite itself on dedicated ports (5090, 5190)
+  and stops exactly those process trees by PID (`taskkill /T` on Windows). Chrome profiles
+  carry a per-run tag, so only browsers from this run are closed. If a port is already in
+  use, it stops instead of killing anything.
+- **Database startup timing:** a suite starts only after `/api/health`, reached through the
+  Vite proxy, reports the database as connected.
+- **Atlas blips:** test connections and wipes retry with backoff.
+
+### Submission idempotency
+
+- The report form creates one `Idempotency-Key` (a UUID) per filled-in report and sends it
+  with every attempt. It's replaced after a success, or after a mismatch.
+- The server stores the key and a SHA-256 fingerprint of the validated fields and the photo
+  bytes (after metadata stripping) on the complaint. Both are `select: false` and never
+  serialised.
+- Same key and same content: 200 with the original complaint and `Idempotent-Replayed: true`;
+  nothing is uploaded again. Same key, different content: 422 `IDEMPOTENCY_KEY_MISMATCH`.
+- **Simultaneous requests:** a unique index on `{ citizen, submissionKey }` lets exactly one
+  insert win. The others get a duplicate-key error, delete the photo they had already
+  uploaded (no orphans), and return the winner.
+- **Existing data:** the index is partial (`submissionKey: { $type: 'string' }`), so
+  complaints without a key are not indexed and can't collide.
+- Keys are scoped to the citizen; requests without a key behave as before.
+- Remaining gap: if the API process dies between the upload and the insert, that one photo
+  is orphaned.
+
+### Rate limiting
+
+In memory (one API instance), as decided:
+
+| Limiter              | Key        | Limit                                   |
+| -------------------- | ---------- | --------------------------------------- |
+| global `/api`        | IP         | 500 / 15 min                            |
+| login (failed only)  | IP + email | 10 / 15 min                             |
+| login (failed only)  | IP         | 100 / 15 min (Phase 7)                  |
+| register             | IP         | 10 / hour                               |
+| complaint submission | citizen    | 20 / hour (failed requests don't count) |
+
+Counters reset on restart and aren't shared between instances. Running several instances
+would need a shared store (Redis, or a MongoDB collection with a TTL index).
+
+### Performance
+
+Measured on 20,000 seeded complaints (400 citizens, 12 months) in `civictrack_smoke`, MongoDB
+8.0 on Atlas, with `npm run perf:queries`. "Docs" is documents examined (from `explain`);
+wall time is the median of 5 service calls from this machine, including the network round
+trip to Atlas.
+
+| Query                          | Before: plan, docs, wall          | After: plan, docs, wall | Response size |
+| ------------------------------ | --------------------------------- | ----------------------- | ------------- |
+| admin list, all, newest (15)   | COLLSCAN + sort, 20,000, 1,591 ms | IXSCAN, 15, 126 ms      | 21.5 → 8.7 KB |
+| overview: pending, oldest (5)  | IXSCAN + sort, 5,951, 882 ms      | IXSCAN, 5, 120 ms       | 4.7 → 2.6 KB  |
+| overview: recently updated (5) | COLLSCAN + sort, 20,000, 1,743 ms | IXSCAN, 5, 125 ms       | 8.3 → 3.0 KB  |
+| list by category (15)          | IXSCAN + sort, 2,841, 1,246 ms    | IXSCAN, 15, 129 ms      | 20.2 → 8.5 KB |
+| list by department (15)        | IXSCAN + sort, 2,706, 1,967 ms    | IXSCAN, 15, 125 ms      | 21.7 → 8.7 KB |
+| last 30 days (15)              | IXSCAN + sort, 1,714, 2,741 ms    | IXSCAN, 15, 126 ms      | 21.5 → 8.7 KB |
+| search "temple" (15)           | COLLSCAN + sort, 20,000, 1,022 ms | IXSCAN, 72, 134 ms      | 22.0 → 8.6 KB |
+| search full ID                 | COLLSCAN, 20,000, 305 ms          | unique index, 1, 130 ms | 1.5 → 0.7 KB  |
+| citizen list, newest (10)      | IXSCAN + sort, 50, 1,145 ms       | IXSCAN, 10, 69 ms       | 9.2 → 4.5 KB  |
+| citizen overview counts        | 4 requests                        | 1 request (`/my/stats`) | 3.6 → 0.1 KB  |
+
+The changes:
+
+- Sort indexes end in `_id`, matching the `{ field, _id }` sort the lists use; a
+  `{ updatedAt, _id }` index was added. `{ createdAt: -1 }` alone couldn't serve that sort,
+  which is why the plain list scanned and sorted all 20,000 documents.
+- List queries no longer read or send `description` and `statusHistory`, and populate only
+  the citizen. The detail endpoints still return everything.
+- The unfiltered count uses the stored collection count instead of scanning.
+- A complete complaint ID in the search box is an exact lookup.
+- Unchanged: admin stats (a `$facet` scan, 35 ms on the server for 20,000 documents) and
+  12-month analytics (30 ms). Free-text search is still an unanchored regex; a text index
+  would change matching (whole words), so it wasn't done.
+- The "before" wall times varied a lot between runs (network). The documents-examined
+  numbers are the reliable comparison.
+
+**Indexes in existing databases:** Mongoose creates the new indexes at startup but doesn't
+drop the replaced ones. Run `Complaint.syncIndexes()` once (or drop `category_1`,
+`assignedDepartment_1`, `createdAt_-1`, `citizen_1_createdAt_-1`, `status_1_createdAt_-1` in
+Atlas) to remove the old ones. This wasn't done on the real database.
+
+**Bundle** (`npm run perf:bundle`, gzip level 9, first-load JavaScript):
+
+| Route            | Before   | After    |
+| ---------------- | -------- | -------- |
+| landing          | 150.2 KB | 150.2 KB |
+| citizen overview | 163.1 KB | 163.0 KB |
+| admin overview   | 291.3 KB | 165.2 KB |
+| admin analytics  | 287.7 KB | 287.3 KB |
+
+The admin overview no longer loads Recharts (its sparkline is inline SVG). The main chunk is
+almost all libraries: react-dom, react-router, axios and tailwind-merge. App code is about
+90 KB of source, so no further split was worth its complexity. Recharts (with redux, immer and
+d3) is about 127 KB gzip and now loads only on the analytics page.
+
+### Accessibility
+
+`client/scripts/a11y-check.mjs` runs axe-core (WCAG 2.0, 2.1 and 2.2 A/AA rules) on every
+public, citizen and admin page at 1440 and 390px, including the error, empty and not-found
+states. It also checks keyboard focus visibility, and focus handling for the confirmation
+dialog and the mobile drawer. The first run found 37 failing checks, all fixed:
+
+- **Contrast:** secondary text was `slate-500` on the light canvas (4.48:1) and `slate-400` on
+  white (2.63:1); light text is now one step darker. The "Track" logo wordmark went from
+  teal-600 to teal-700 on light backgrounds. Small `slate-500` text on the dark landing went
+  to `slate-400`.
+- **Hidden focus stops:** Recharts' keyboard layer and the donut's tab stop sat inside
+  `aria-hidden` chart containers; the decorative auth-page panel had a focusable logo link
+  (now `inert`).
+- **Label in name:** stat and KPI cards had `aria-label`s that didn't include their visible
+  text (WCAG 2.5.3). Their accessible name is now the visible text plus screen-reader-only
+  words.
+
+The final run had no serious or critical violations.
+
+### Reliability and feedback
+
+- **Session restore:** if `/auth/me` fails without a verdict on the token (offline, timeout,
+  5xx), the app keeps the token and shows "We can't reach CivicTrack" with Try again and Log
+  out. Before, it silently logged the user out.
+- The database-unavailable 503 carries a user-facing message that the existing error states
+  show as is.
 
 ## Extensibility for later versions
 

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
+import { WifiOff } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { FullPageSpinner } from '@/components/ui/Spinner';
-import { canAccessPath, HOME_BY_ROLE, useAuth } from '@/context/auth-context';
+import { canAccessPath, HOME_BY_ROLE, isSafeReturnPath, useAuth } from '@/context/auth-context';
 import type { Role } from '@/types/auth';
 
 /**
@@ -16,10 +18,12 @@ import type { Role } from '@/types/auth';
  * - Wrong role: their own home (a citizen opening /admin lands on /dashboard).
  */
 export function RequireAuth({ role, children }: { role: Role; children: ReactNode }) {
-  const { status, user, endedBy } = useAuth();
+  const { status, user, endedBy, retrySession, logout } = useAuth();
   const location = useLocation();
 
   if (status === 'loading') return <FullPageSpinner label="Restoring your session" />;
+  if (status === 'unreachable')
+    return <SessionUnavailable onRetry={retrySession} onLogout={logout} />;
   if (status === 'anonymous' || !user) {
     // After a deliberate logout, don't carry the previous user's page into
     // the next sign-in; after expiry, return the same user to where they were.
@@ -45,10 +49,31 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   if (status === 'authenticated' && user) {
     const from = (location.state as { from?: unknown } | null)?.from;
     const target =
-      typeof from === 'string' && from.startsWith('/') && canAccessPath(user.role, from)
-        ? from
-        : HOME_BY_ROLE[user.role];
+      isSafeReturnPath(from) && canAccessPath(user.role, from) ? from : HOME_BY_ROLE[user.role];
     return <Navigate to={target} replace />;
   }
   return children;
+}
+
+/** Shown when the session couldn't be checked because the server didn't answer. */
+function SessionUnavailable({ onRetry, onLogout }: { onRetry: () => void; onLogout: () => void }) {
+  return (
+    <main className="bg-ink-950 grid min-h-dvh place-items-center px-6 text-center">
+      <div className="max-w-sm" role="alert">
+        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-white/5 text-teal-300 ring-1 ring-white/10">
+          <WifiOff className="size-5" aria-hidden />
+        </span>
+        <h1 className="mt-5 text-xl font-semibold text-white">We can't reach CivicTrack</h1>
+        <p className="mt-2 text-[14.5px] leading-relaxed text-slate-300">
+          Your session is still saved on this device. Check your connection, then try again.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Button onClick={onRetry}>Try again</Button>
+          <Button variant="ghost" onClick={onLogout}>
+            Log out
+          </Button>
+        </div>
+      </div>
+    </main>
+  );
 }

@@ -148,7 +148,7 @@ export function StatusTimeline({
 
       {upcoming.length > 0 ? (
         <div className="mt-6">
-          <p className="mb-3 text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">
+          <p className="mb-3 text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
             Possible next steps · not yet reached
           </p>
           <ol aria-label="Possible next steps" className="relative">
@@ -167,14 +167,14 @@ export function StatusTimeline({
                   <span className="size-1.5 rounded-full bg-slate-300" />
                 </span>
                 <div className="pt-0.5">
-                  <p className="text-[13.5px] font-medium text-slate-400">{stage.label}</p>
-                  <p className="text-[12.5px] text-slate-400">{stage.body}</p>
+                  <p className="text-[13.5px] font-medium text-slate-500">{stage.label}</p>
+                  <p className="text-[12.5px] text-slate-500">{stage.body}</p>
                 </div>
               </li>
             ))}
           </ol>
           {complaint.status === 'pending' || complaint.status === 'in_progress' ? (
-            <p className="mt-4 text-[12px] text-slate-400">
+            <p className="mt-4 text-[12px] text-slate-500">
               A complaint can also be closed as Rejected, with remarks explaining why.
             </p>
           ) : null}

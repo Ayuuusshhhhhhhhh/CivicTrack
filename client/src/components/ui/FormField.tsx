@@ -27,7 +27,7 @@ export type FieldTone = 'dark' | 'light';
 const tones = {
   dark: {
     label: 'text-slate-200',
-    optional: 'text-slate-500',
+    optional: 'text-slate-400',
     shell:
       'bg-white/[0.03] ring-white/10 focus-within:bg-white/[0.05] focus-within:shadow-[0_0_0_4px_rgb(45_212_191/0.12)] focus-within:ring-teal-300/60',
     shellError:
@@ -39,7 +39,7 @@ const tones = {
   },
   light: {
     label: 'text-slate-800',
-    optional: 'text-slate-400 font-normal',
+    optional: 'text-slate-500 font-normal',
     shell:
       'bg-surface ring-slate-300/80 shadow-xs hover:ring-slate-400/70 focus-within:ring-indigo-500 focus-within:shadow-[0_0_0_4px_rgb(99_102_241/0.12)]',
     shellError:
@@ -217,7 +217,7 @@ export function CharCount({ value, max }: { value: string; max: number }) {
     <span
       className={cn(
         'text-xs tabular-nums',
-        length > max ? 'text-rose-600' : length > max * 0.9 ? 'text-amber-600' : 'text-slate-400',
+        length > max ? 'text-rose-600' : length > max * 0.9 ? 'text-amber-700' : 'text-slate-500',
       )}
       aria-live="polite"
     >

@@ -10,11 +10,13 @@
     "start": "node dist/server.js",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "seed:admin:prod": "node dist/scripts/seedAdmin.js",
-    "test:smoke:auth": "tsx tests/smoke/auth.smoke.ts",
     "test:smoke:cloudinary": "tsx tests/smoke/cloudinary.smoke.ts",
     "test:smoke:complaints": "tsx tests/smoke/complaints.smoke.ts",
     "test:smoke:admin": "tsx tests/smoke/admin.smoke.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit tests/integration/errors.test.ts",
+    "test:perf": "tsx tests/perf/measureQueries.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -37,7 +39,10 @@
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.11",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.15",
-    "typescript": "~6.0.0"
+    "typescript": "~6.0.0",
+    "vitest": "^5.1.2"
   }
 }

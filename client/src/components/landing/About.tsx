@@ -85,7 +85,7 @@ export function About() {
               <Fact key={fact.label} {...fact} delay={i * 90} />
             ))}
           </dl>
-          <p className="mt-4 text-center text-xs text-slate-500 lg:text-left">
+          <p className="mt-4 text-center text-xs text-slate-400 lg:text-left">
             These figures describe how the platform is built, not usage statistics.
           </p>
         </div>
@@ -123,7 +123,7 @@ function Fact({
         <span className="mt-3 block text-[15px] font-medium text-slate-200" aria-hidden>
           {label}
         </span>
-        <span className="mt-1 block text-[13px] text-slate-500">{detail}</span>
+        <span className="mt-1 block text-[13px] text-slate-400">{detail}</span>
       </dd>
     </div>
   );

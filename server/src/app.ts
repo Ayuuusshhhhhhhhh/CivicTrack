@@ -4,7 +4,8 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { env } from './config/env.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { isDatabaseConnected } from './config/db.js';
+import { databaseUnavailable, errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { apiRouter } from './routes/index.js';
 import { ApiError } from './utils/ApiError.js';
 
@@ -53,6 +54,13 @@ export function createApp() {
     }),
   );
 
+  // While MongoDB is unreachable, answer 503 straight away instead of
+  // letting each request wait ~10 s for Mongoose's command buffer to time
+  // out. /api/health stays reachable so hosts can see the degraded state.
+  app.use('/api', (req, _res, next) => {
+    if (req.path === '/health' || isDatabaseConnected()) return next();
+    next(databaseUnavailable());
+  });
   app.use('/api', apiRouter);
 
   app.use(notFoundHandler);

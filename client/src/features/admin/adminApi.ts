@@ -1,5 +1,10 @@
 import { api, type ApiSuccess, type PaginationMeta } from '@/lib/api';
-import type { AdminAnalytics, AdminComplaint, AdminStats } from '@/types/admin';
+import type {
+  AdminAnalytics,
+  AdminComplaint,
+  AdminComplaintSummary,
+  AdminStats,
+} from '@/types/admin';
 import {
   SORT_OPTIONS,
   type ComplaintCategory,
@@ -30,7 +35,7 @@ export interface AdminListParams {
 
 export async function listAllComplaints(params: AdminListParams, signal?: AbortSignal) {
   const sort = SORT_OPTIONS[params.sort];
-  const res = await api.get<ApiSuccess<{ complaints: AdminComplaint[] }>>('/complaints', {
+  const res = await api.get<ApiSuccess<{ complaints: AdminComplaintSummary[] }>>('/complaints', {
     signal,
     params: {
       page: params.page,

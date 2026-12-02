@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import multer from 'multer';
 import { ApiError } from '../utils/ApiError.js';
+import { ImageParseError, stripImageMetadata } from '../utils/imageMetadata.js';
 
 /**
  * Complaint photo upload (multipart field "image").
@@ -37,7 +38,9 @@ const multerUpload = multer({
  * Detect the real format from the file signature ("magic bytes").
  * A renamed .exe with Content-Type: image/png fails here.
  */
-export function detectImageType(buffer: Buffer): 'jpeg' | 'png' | 'webp' | null {
+export type ImageType = 'jpeg' | 'png' | 'webp';
+
+export function detectImageType(buffer: Buffer): ImageType | null {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return 'jpeg';
   }
@@ -75,11 +78,24 @@ function toApiError(err: unknown): unknown {
 /**
  * Parse an optional single image from multipart requests. JSON requests
  * pass straight through (multer only handles multipart/form-data).
+ *
+ * After the type check, EXIF/GPS and other metadata are removed from the
+ * buffer (utils/imageMetadata.ts), so location data never reaches
+ * Cloudinary. A file that can't be parsed is rejected as an invalid image.
  */
 export const uploadComplaintImage: RequestHandler = (req, res, next) => {
   multerUpload.single('image')(req, res, (err?: unknown) => {
     if (err) return next(toApiError(err));
-    if (req.file && !detectImageType(req.file.buffer)) return next(invalidType());
+    if (!req.file) return next();
+    const type = detectImageType(req.file.buffer);
+    if (!type) return next(invalidType());
+    try {
+      req.file.buffer = stripImageMetadata(req.file.buffer, type);
+      req.file.size = req.file.buffer.length;
+    } catch (parseError) {
+      if (parseError instanceof ImageParseError) return next(invalidType());
+      return next(parseError);
+    }
     next();
   });
 };

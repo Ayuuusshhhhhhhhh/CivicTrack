@@ -134,7 +134,7 @@ function SidebarContent({
       </div>
 
       <nav aria-label={config.navLabel} className="mt-6 px-3">
-        <p className="px-2.5 pb-2 text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">
+        <p className="px-2.5 pb-2 text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
           {config.sectionLabel}
         </p>
         <ul className="space-y-0.5">

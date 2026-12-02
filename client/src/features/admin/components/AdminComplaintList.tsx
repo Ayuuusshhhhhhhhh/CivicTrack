@@ -4,7 +4,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { CategoryIcon } from '@/features/complaints/components/CategoryIcon';
 import { cn } from '@/lib/cn';
 import { formatDate, formatRelative } from '@/lib/format';
-import type { AdminComplaint } from '@/types/admin';
+import type { AdminComplaintSummary } from '@/types/admin';
 import { CATEGORY_LABELS, DEPARTMENT_LABELS } from '@/types/complaint';
 
 /**
@@ -13,18 +13,18 @@ import { CATEGORY_LABELS, DEPARTMENT_LABELS } from '@/types/complaint';
  * list URL so "Back" returns to it.
  */
 interface Props {
-  complaints: AdminComplaint[];
+  complaints: AdminComplaintSummary[];
   from?: string;
   className?: string;
 }
 
 const detailPath = (id: string) => `/admin/complaints/${id}`;
 
-function DepartmentLabel({ complaint }: { complaint: AdminComplaint }) {
+function DepartmentLabel({ complaint }: { complaint: AdminComplaintSummary }) {
   return complaint.assignedDepartment ? (
     <span className="text-slate-700">{DEPARTMENT_LABELS[complaint.assignedDepartment]}</span>
   ) : (
-    <span className="inline-flex items-center gap-1.5 text-slate-400">
+    <span className="inline-flex items-center gap-1.5 text-slate-500">
       <span className="size-1.5 rounded-full border border-dashed border-slate-400" aria-hidden />
       Unassigned
     </span>
@@ -138,7 +138,7 @@ export function AdminComplaintCards({ complaints, from, className }: Props) {
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <StatusBadge status={c.status} />
                 <span className="font-mono text-[11.5px] text-slate-500">{c.complaintId}</span>
-                <time dateTime={c.createdAt} className="text-[12px] text-slate-400">
+                <time dateTime={c.createdAt} className="text-[12px] text-slate-500">
                   {formatDate(c.createdAt)}
                 </time>
               </div>

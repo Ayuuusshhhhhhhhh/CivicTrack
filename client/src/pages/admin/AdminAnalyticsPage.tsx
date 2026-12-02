@@ -111,7 +111,7 @@ export default function AdminAnalyticsPage() {
               className="bg-surface h-9 rounded-lg px-2.5 text-[13px] text-slate-700 shadow-xs ring-1 ring-slate-300/80 ring-inset focus:ring-indigo-500 focus:outline-none"
             />
           </label>
-          <span className="text-[12.5px] text-slate-400" aria-hidden>
+          <span className="text-[12.5px] text-slate-500" aria-hidden>
             to
           </span>
           <label>
@@ -150,7 +150,7 @@ export default function AdminAnalyticsPage() {
             />
           ) : null}
           <p
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-500"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-600"
             aria-live="polite"
           >
             <span>
@@ -332,7 +332,7 @@ function Kpis({ data }: { data: AdminAnalytics }) {
             {item.value}
           </p>
           {item.hint ? (
-            <p className="mt-1.5 truncate text-[12px] text-slate-400">{item.hint}</p>
+            <p className="mt-1.5 truncate text-[12px] text-slate-500">{item.hint}</p>
           ) : null}
         </li>
       ))}

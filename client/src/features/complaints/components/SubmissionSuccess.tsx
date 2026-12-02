@@ -36,7 +36,7 @@ export function SubmissionSuccess({
           </p>
 
           <div className="relative mt-6 rounded-xl bg-slate-50 px-4 py-4 ring-1 ring-slate-200/80 ring-inset">
-            <p className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.12em] text-slate-500 uppercase">
               Tracking ID
             </p>
             <p

@@ -1,5 +1,6 @@
 import type {
   CitizenComplaint,
+  CitizenComplaintSummary,
   ComplaintCategory,
   ComplaintStatus,
   Department,
@@ -27,6 +28,12 @@ export interface AdminComplaint extends Omit<CitizenComplaint, 'statusHistory'> 
   remarksUpdatedBy: UserRef | null;
   statusHistory: AdminHistoryEntry[];
 }
+
+/** A row in the admin list: the summary fields plus the citizen. */
+export type AdminComplaintSummary = CitizenComplaintSummary & {
+  id: string;
+  citizen: UserRef | null;
+};
 
 export interface AdminStats {
   total: number;

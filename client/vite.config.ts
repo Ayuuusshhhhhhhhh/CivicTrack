@@ -13,8 +13,12 @@ export default defineConfig({
     // In development the browser calls /api on the Vite origin and Vite
     // forwards it to Express. No CORS round-trips, and the same relative
     // "/api" base URL works locally. Production sets VITE_API_URL instead.
+    // The test runner (scripts/run-e2e.mjs) points this at its own API.
     proxy: {
-      '/api': { target: 'http://localhost:5000', changeOrigin: true },
+      '/api': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5000',
+        changeOrigin: true,
+      },
     },
   },
 });

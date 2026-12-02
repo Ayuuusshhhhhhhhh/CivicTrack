@@ -13,14 +13,16 @@
  *   tsx tests/smoke/citizenFixtures.ts create-citizen <email> <password> [name]
  *   tsx tests/smoke/citizenFixtures.ts force-resolve <complaintId>   (another admin closes it)
  */
-process.env.MONGODB_DB_NAME = 'civictrack_smoke';
-process.env.CLOUDINARY_FOLDER = 'civictrack-smoke';
+await import('../support/testEnv.js');
 
-const SMOKE_DB = 'civictrack_smoke';
-const SMOKE_PREFIX = 'civictrack-smoke/';
-
-const { default: mongoose } = await import('mongoose');
-const { connectDatabase, disconnectDatabase } = await import('../../src/config/db.js');
+const {
+  TEST_CLOUDINARY_PREFIX: SMOKE_PREFIX,
+  TEST_DB_NAME: SMOKE_DB,
+  assertIsolated,
+  connectTestDatabase,
+  disconnectTestDatabase,
+  wipeTestData,
+} = await import('../support/isolation.js');
 const { getCloudinary } = await import('../../src/config/cloudinary.js');
 const { User } = await import('../../src/models/User.js');
 const { Complaint } = await import('../../src/models/Complaint.js');
@@ -43,16 +45,13 @@ async function smokeAdmin() {
 }
 
 async function main() {
-  await connectDatabase();
-  if (mongoose.connection.name !== SMOKE_DB) {
-    throw new Error(`Refusing to run against database "${mongoose.connection.name}"`);
-  }
+  // Verifies config + live connection; every write below re-checks.
+  await connectTestDatabase();
+  assertIsolated();
 
   switch (command) {
     case 'wipe': {
-      await mongoose.connection.dropDatabase();
-      const cloudinary = getCloudinary();
-      if (cloudinary) await cloudinary.api.delete_resources_by_prefix(SMOKE_PREFIX);
+      await wipeTestData({ cloudinary: true });
       console.log(`[fixtures] wiped database ${SMOKE_DB} and Cloudinary prefix ${SMOKE_PREFIX}`);
       break;
     }
@@ -133,13 +132,13 @@ async function main() {
       break;
     }
     case 'image-exists': {
-      const cloudinary = getCloudinary();
-      try {
-        await cloudinary!.api.resource(`${SMOKE_PREFIX}complaints/${arg1}`);
-        console.log('[fixtures] image-exists yes');
-      } catch {
-        console.log('[fixtures] image-exists no');
-      }
+      // Public IDs are <complaintId>-<random suffix>, so look up by prefix.
+      const found = (await getCloudinary()!.api.resources({
+        type: 'upload',
+        prefix: `${SMOKE_PREFIX}complaints/${arg1}-`,
+        max_results: 5,
+      })) as { resources: unknown[] };
+      console.log(`[fixtures] image-exists ${found.resources.length > 0 ? 'yes' : 'no'}`);
       break;
     }
     case 'count': {
@@ -156,4 +155,4 @@ main()
     console.error('[fixtures] failed:', err instanceof Error ? err.message : err);
     process.exitCode = 1;
   })
-  .finally(() => disconnectDatabase().catch(() => undefined));
+  .finally(() => disconnectTestDatabase().catch(() => undefined));

@@ -217,7 +217,7 @@ export default function RegisterPage() {
         >
           Create account
         </Button>
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-xs text-slate-400">
           New accounts are citizen accounts. Municipal staff accounts are created by an
           administrator.
         </p>
@@ -237,7 +237,7 @@ function PasswordChecklist({ value }: { value: string }) {
             key={rule.id}
             className={cn(
               'flex items-center gap-1.5 transition-colors',
-              met ? 'text-teal-300' : 'text-slate-500',
+              met ? 'text-teal-300' : 'text-slate-400',
             )}
           >
             <span

@@ -21,7 +21,7 @@ export function Footer() {
         </div>
 
         <nav aria-label="Footer">
-          <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">
+          <p className="text-xs font-semibold tracking-[0.16em] text-slate-400 uppercase">
             Platform
           </p>
           <ul className="mt-4 space-y-2.5 text-sm">
@@ -36,7 +36,7 @@ export function Footer() {
         </nav>
 
         <div>
-          <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">
+          <p className="text-xs font-semibold tracking-[0.16em] text-slate-400 uppercase">
             Account
           </p>
           <ul className="mt-4 space-y-2.5 text-sm">
@@ -52,7 +52,7 @@ export function Footer() {
       </Container>
 
       <div className="border-t border-white/[0.06]">
-        <Container className="flex flex-col items-center justify-between gap-2 py-6 text-xs text-slate-500 sm:flex-row">
+        <Container className="flex flex-col items-center justify-between gap-2 py-6 text-xs text-slate-400 sm:flex-row">
           <p>© {new Date().getFullYear()} CivicTrack. All rights reserved.</p>
           <p>Smart Civic Issue Reporting &amp; Management Platform</p>
         </Container>

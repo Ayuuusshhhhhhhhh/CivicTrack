@@ -9,28 +9,15 @@
  * server/tests/smoke/citizenFixtures.ts wipes and seeds only the
  * civictrack_smoke database (it refuses any other) and civictrack-smoke/.
  */
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { launch } from './browser-check.mjs';
+import { BASE, assertApiIsIsolated, fixtures } from './lib/e2e-env.mjs';
 import { createHelpers, sleep } from './lib/page-helpers.mjs';
 
-const BASE = 'http://localhost:5173';
-const here = path.dirname(fileURLToPath(import.meta.url));
-const serverDir = path.join(here, '../../server');
 const shotsDir = process.argv[2] ?? path.join(tmpdir(), 'ct-phase6');
 mkdirSync(shotsDir, { recursive: true });
-
-const fixtures = (...args) =>
-  execFileSync(process.execPath, ['--import', 'tsx', 'tests/smoke/citizenFixtures.ts', ...args], {
-    cwd: serverDir,
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .filter((l) => l.startsWith('[fixtures]'))
-    .join('\n');
 
 let passed = 0;
 let failed = 0;
@@ -120,6 +107,7 @@ const selectValue = (selector, value) =>
 try {
   section('Isolation and fixtures');
   console.log('  ' + fixtures('wipe'));
+  await assertApiIsIsolated();
   console.log('  ' + fixtures('create-admin', admin.email, admin.password));
   console.log('  ' + fixtures('create-citizen', citizen.email, citizen.password, citizen.name));
   console.log('  ' + fixtures('create-citizen', citizen2.email, citizen2.password, citizen2.name));
@@ -217,7 +205,7 @@ try {
     await waitFor(`document.querySelector('section[aria-labelledby="trend-title"] svg')`),
   );
   await shot('1440-admin-overview-before');
-  await click('a[href="/admin/complaints?status=pending&sort=oldest"][aria-label]');
+  await click('a[href="/admin/complaints?status=pending&sort=oldest"][data-kpi-card]');
   check(
     'Pending KPI card opens the filtered list',
     await waitFor(
