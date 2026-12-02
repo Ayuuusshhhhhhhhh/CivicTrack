@@ -332,8 +332,8 @@ try {
   );
   await page.goto(`${BASE}/dashboard/complaints/CIV-2026-000001`);
   check(
-    '/dashboard/complaints/:id renders for citizen',
-    await waitFor(`document.body.innerText.includes('CIV-2026-000001')`),
+    "/dashboard/complaints/:id renders for citizen (a complaint they don't own -> not-found)",
+    await waitFor(`document.body.innerText.includes("We couldn't find this complaint")`),
   );
   await page.goto(`${BASE}/admin`);
   check(
@@ -450,7 +450,7 @@ try {
   );
 
   console.log('\nConsole');
-  const relevant = page.problems.filter((p) => !/status of 40[19]|status of 422/.test(p));
+  const relevant = page.problems.filter((p) => !/status of 40[149]|status of 422/.test(p));
   check('no console errors or uncaught exceptions', relevant.length === 0, relevant);
   const expected = page.problems.length - relevant.length;
   console.log(

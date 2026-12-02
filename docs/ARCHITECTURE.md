@@ -262,6 +262,59 @@ These need the dev servers running and use a local Chrome, with no dependencies:
   the mobile menu and keyboard behaviour. It creates one `e2e-*@example.test` citizen and
   deletes it afterwards.
 
+## Citizen app (Phase 5)
+
+### Routes
+
+`/dashboard` is a layout route: `RequireAuth role=citizen` and then `AppShell` (sidebar, mobile
+drawer and content container). The pages are code-split and render into the shell's `<Outlet>`:
+
+| Path                                 | Page                 | API                                                                             |
+| ------------------------------------ | -------------------- | ------------------------------------------------------------------------------- |
+| `/dashboard`                         | Overview             | 4× `GET /complaints/my?limit=1[&status]` for counts, plus `?limit=5` for recent |
+| `/dashboard/report`                  | Report form          | `POST /complaints` (JSON, or multipart with `image`)                            |
+| `/dashboard/complaints`              | List                 | `GET /complaints/my` with page, filter, search and sort params                  |
+| `/dashboard/complaints/:complaintId` | Details and timeline | `GET /complaints/my/:id` (404 if missing or not owned)                          |
+
+### Data fetching
+
+- `hooks/useQuery.ts` is a small fetch hook. Each request gets an `AbortController`, which is
+  aborted when its inputs change or the page unmounts, and a result is kept only if its own
+  signal wasn't aborted. Loading is derived from whether the stored result belongs to the
+  current request, so `setState` is never called synchronously in an effect.
+- `features/complaints/complaintApi.ts` holds every complaint request. Pages never call Axios directly.
+- **Statistics:** four parallel `limit=1` requests read `meta.total`. Promise.allSettled means a
+  failed count shows as "—" (unavailable), never as 0. The total has no status filter, so it
+  includes rejected complaints.
+
+### URL state (My Complaints)
+
+`?q=&status=&category=&sort=&page=` is the single source of truth.
+
+- `parseListView` sanitises the URL (invalid values fall back to defaults); `toSearchParams` leaves defaults out.
+- Filter changes push a history entry, so Back and Forward step through filters. Search
+  keystrokes replace the current entry after a 300 ms debounce, so typing doesn't add one entry per pause.
+- A page number past the end jumps to the last page.
+- Detail links pass `state.from`, so "Back" returns to the same filtered page.
+
+### Submission
+
+1. Client validation mirrors the server's zod rules.
+2. A ref lock blocks double submits. This works only within the tab; there is no server-side idempotency key.
+3. The request goes as JSON without a photo, or multipart with one; the browser sets the boundary.
+4. Upload progress (0–100%) is shown separately from "Saving your report…", which lasts until the 201 response arrives.
+5. Errors map to fields (422), the photo field (400/413) or form-level messages (502/503/429).
+6. A request with no response at all is not retried; the user is told to check My complaints first.
+7. On success the page shows the server's `complaintId`. Navigating away is guarded with
+   `useBlocker` (in-app) and `beforeunload` (reload or close) while the form has unsaved input.
+
+### Test data isolation
+
+`client/scripts/citizen-e2e.mjs` runs against dev servers started with
+`MONGODB_DB_NAME=civictrack_smoke` and `CLOUDINARY_FOLDER=civictrack-smoke`.
+`server/tests/smoke/citizenFixtures.ts` refuses to run against any other database, and it wipes only
+that database and the `civictrack-smoke/` folder.
+
 ## Extensibility for later versions
 
 `statusHistory` entries and a services layer give clear hook points for email or

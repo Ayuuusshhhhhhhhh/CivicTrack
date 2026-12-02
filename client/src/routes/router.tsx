@@ -11,16 +11,40 @@ import { GuestOnly, RequireAuth } from './guards';
  * else is code-split with React.lazy, so visitors who only see the landing
  * page don't download the auth forms or the app.
  *
- * Phases 5 and 6 replace WorkspacePage with the real dashboards; the paths
- * and guards stay as they are.
+ * /dashboard is a layout route: RequireAuth(citizen) + AppShell wrap every
+ * citizen page, which render into the shell's <Outlet />.
+ * Phase 6 replaces the temporary admin WorkspacePage.
  */
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
 const WorkspacePage = lazy(() => import('@/pages/WorkspacePage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
+const AppShell = lazy(() =>
+  import('@/components/app/AppShell').then((m) => ({ default: m.AppShell })),
+);
+const DashboardHome = lazy(() => import('@/pages/citizen/DashboardHome'));
+const ReportIssuePage = lazy(() => import('@/pages/citizen/ReportIssuePage'));
+const MyComplaintsPage = lazy(() => import('@/pages/citizen/MyComplaintsPage'));
+const ComplaintDetailPage = lazy(() => import('@/pages/citizen/ComplaintDetailPage'));
 
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>;
+}
+
+/** Inside the app shell: keep the sidebar on screen while a page chunk loads. */
+function PageSuspense({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="grid min-h-[50vh] place-items-center text-slate-400" role="status">
+          <span className="sr-only">Loading page</span>
+          <span className="size-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600 motion-reduce:animate-none" />
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
 }
 
 /** Root layout: restores scroll position on back/forward, top on new pages. */
@@ -63,13 +87,51 @@ export const router = createBrowserRouter([
         element: (
           <RequireAuth role="citizen">
             <Lazy>
-              <Outlet />
+              <AppShell />
             </Lazy>
           </RequireAuth>
         ),
         children: [
-          { index: true, element: <WorkspacePage role="citizen" /> },
-          { path: 'complaints/:complaintId', element: <WorkspacePage role="citizen" /> },
+          {
+            index: true,
+            element: (
+              <PageSuspense>
+                <DashboardHome />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: 'report',
+            element: (
+              <PageSuspense>
+                <ReportIssuePage />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: 'complaints',
+            element: (
+              <PageSuspense>
+                <MyComplaintsPage />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: 'complaints/:complaintId',
+            element: (
+              <PageSuspense>
+                <ComplaintDetailPage />
+              </PageSuspense>
+            ),
+          },
+          {
+            path: '*',
+            element: (
+              <Lazy>
+                <NotFoundPage />
+              </Lazy>
+            ),
+          },
         ],
       },
       {
@@ -77,7 +139,7 @@ export const router = createBrowserRouter([
         element: (
           <RequireAuth role="admin">
             <Lazy>
-              <WorkspacePage role="admin" />
+              <WorkspacePage />
             </Lazy>
           </RequireAuth>
         ),

@@ -42,6 +42,67 @@ export const DEPARTMENT_LABELS: Record<Department, string> = {
   general_administration: 'General Administration',
 };
 
+export const COMPLAINT_STATUSES = Object.keys(STATUS_LABELS) as ComplaintStatus[];
+export const COMPLAINT_CATEGORIES = Object.keys(CATEGORY_LABELS) as ComplaintCategory[];
+
+/**
+ * Shapes returned by the citizen endpoints, mirroring toCitizenComplaint()
+ * in server/src/services/complaint.service.ts. Dates arrive as ISO strings.
+ * There are deliberately no internal IDs or admin identities here: the
+ * server never sends them to citizens.
+ */
+export interface StatusHistoryEntry {
+  fromStatus: ComplaintStatus | null;
+  toStatus: ComplaintStatus;
+  changedByRole: 'citizen' | 'admin';
+  remarks: string | null;
+  changedAt: string;
+}
+
+export interface CitizenComplaint {
+  complaintId: string;
+  title: string;
+  description: string;
+  category: ComplaintCategory;
+  address: string;
+  locationDetails: string | null;
+  imageUrl: string | null;
+  status: ComplaintStatus;
+  assignedDepartment: Department | null;
+  assignedAt: string | null;
+  adminRemarks: string | null;
+  remarksUpdatedAt: string | null;
+  statusHistory: StatusHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Exactly what the create endpoint accepts. No status, citizen or admin fields. */
+export interface CreateComplaintPayload {
+  title: string;
+  description: string;
+  category: ComplaintCategory;
+  address: string;
+  locationDetails?: string;
+}
+
+/** UI sort options, mapped to the API's sortBy + order. */
+export const SORT_OPTIONS = {
+  newest: { label: 'Newest first', sortBy: 'createdAt', order: 'desc' },
+  oldest: { label: 'Oldest first', sortBy: 'createdAt', order: 'asc' },
+  updated: { label: 'Recently updated', sortBy: 'updatedAt', order: 'desc' },
+} as const;
+export type SortKey = keyof typeof SORT_OPTIONS;
+
+export interface ListMyComplaintsParams {
+  page?: number;
+  limit?: number;
+  status?: ComplaintStatus;
+  category?: ComplaintCategory;
+  search?: string;
+  sort?: SortKey;
+}
+
 /** Platform facts used on the landing page. Counted from the maps above, not invented. */
 export const PLATFORM_FACTS = {
   categories: Object.keys(CATEGORY_LABELS).length,

@@ -1,34 +1,24 @@
 import { CalendarDays, LogOut, Mail, ShieldCheck, UserRound } from 'lucide-react';
-import { useParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { useDocumentMeta } from '@/hooks/useDocumentMeta';
-import type { Role } from '@/types/auth';
 
 /**
- * Temporary signed-in page for /dashboard, /dashboard/complaints/:id and
- * /admin until Phases 5 and 6 build the real dashboards. Everything shown
- * is real: the account comes from GET /auth/me (via AuthProvider) and
- * "Log out" really ends the session. Uses the light product theme.
+ * Temporary admin page for /admin until Phase 6 builds the admin dashboard.
+ * Everything shown is real: the account comes from GET /auth/me (via
+ * AuthProvider) and "Log out" really ends the session.
  */
-const copy: Record<Role, { title: string; next: string }> = {
-  citizen: {
-    title: 'Citizen workspace',
-    next: 'Your dashboard for reporting issues and tracking complaints is coming in the next release.',
-  },
-  admin: {
-    title: 'Admin workspace',
-    next: 'The complaint management dashboard for administrators is coming in an upcoming release.',
-  },
+const copy = {
+  title: 'Admin workspace',
+  next: 'The complaint management dashboard for administrators is coming in an upcoming release.',
 };
 
-export default function WorkspacePage({ role }: { role: Role }) {
+export default function WorkspacePage() {
   const { user, logout } = useAuth();
   const toast = useToast();
-  const { complaintId } = useParams();
-  useDocumentMeta(`${copy[role].title} · CivicTrack`, 'light');
+  useDocumentMeta(`${copy.title} · CivicTrack`, 'light');
 
   if (!user) return null; // RequireAuth guarantees a user; this keeps TypeScript honest.
 
@@ -69,20 +59,11 @@ export default function WorkspacePage({ role }: { role: Role }) {
       </header>
 
       <main id="main" className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
-        <p className="text-sm font-medium text-indigo-600">{copy[role].title}</p>
+        <p className="text-sm font-medium text-indigo-600">{copy.title}</p>
         <h1 className="text-brand-950 mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
           Welcome, {user.name.split(' ')[0]}
         </h1>
-        <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-slate-600">
-          {copy[role].next}
-        </p>
-
-        {complaintId ? (
-          <p className="mt-6 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">
-            Complaint details for <span className="font-mono font-medium">{complaintId}</span> will
-            appear here once the citizen dashboard is released.
-          </p>
-        ) : null}
+        <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-slate-600">{copy.next}</p>
 
         <section
           aria-labelledby="account-title"

@@ -9,6 +9,7 @@ import { useToast } from './toast-context';
 interface AuthState {
   status: AuthStatus;
   user: User | null;
+  endedBy: AuthContextValue['endedBy'];
 }
 
 /**
@@ -28,7 +29,9 @@ interface AuthState {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
   const [state, setState] = useState<AuthState>(() =>
-    getToken() ? { status: 'loading', user: null } : { status: 'anonymous', user: null },
+    getToken()
+      ? { status: 'loading', user: null, endedBy: null }
+      : { status: 'anonymous', user: null, endedBy: null },
   );
 
   // Restore the session once on startup.
@@ -38,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     fetchCurrentUser()
       .then((user) => {
-        if (!cancelled) setState({ status: 'authenticated', user });
+        if (!cancelled) setState({ status: 'authenticated', user, endedBy: null });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -46,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // (server down, timeout) also leaves us signed out for now, but the
         // token is kept so a reload can retry.
         if (error instanceof AxiosError && error.response?.status === 401) clearToken();
-        setState({ status: 'anonymous', user: null });
+        setState({ status: 'anonymous', user: null, endedBy: 'expired' });
       });
 
     return () => {
@@ -59,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onUnauthorized = (event: Event) => {
       const code = (event as CustomEvent<{ code?: string }>).detail?.code;
-      setState({ status: 'anonymous', user: null });
+      setState({ status: 'anonymous', user: null, endedBy: 'expired' });
       toast.show({
         tone: 'info',
         title: code === 'TOKEN_EXPIRED' ? 'Your session has expired' : 'You have been signed out',
@@ -73,24 +76,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (payload: LoginPayload) => {
     const { user, token } = await loginRequest(payload);
     setToken(token);
-    setState({ status: 'authenticated', user });
+    setState({ status: 'authenticated', user, endedBy: null });
     return user;
   }, []);
 
   const register = useCallback(async (payload: RegisterPayload) => {
     const { user, token } = await registerRequest(payload);
     setToken(token);
-    setState({ status: 'authenticated', user });
+    setState({ status: 'authenticated', user, endedBy: null });
     return user;
   }, []);
 
   const logout = useCallback(() => {
     clearToken();
-    setState({ status: 'anonymous', user: null });
+    setState({ status: 'anonymous', user: null, endedBy: 'logout' });
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status: state.status, user: state.user, login, register, logout }),
+    () => ({ ...state, login, register, logout }),
     [state, login, register, logout],
   );
 

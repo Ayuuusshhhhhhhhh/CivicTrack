@@ -12,6 +12,13 @@ export type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
 export interface AuthContextValue {
   status: AuthStatus;
   user: User | null;
+  /**
+   * Why the last session ended: 'logout' (the user chose to) or 'expired'
+   * (the API rejected the token). Route guards only remember a "return to"
+   * page for expiry, so after a deliberate logout the next person to sign
+   * in starts at their own home page.
+   */
+  endedBy: 'logout' | 'expired' | null;
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
   logout: () => void;

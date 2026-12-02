@@ -16,12 +16,15 @@ import type { Role } from '@/types/auth';
  * - Wrong role: their own home (a citizen opening /admin lands on /dashboard).
  */
 export function RequireAuth({ role, children }: { role: Role; children: ReactNode }) {
-  const { status, user } = useAuth();
+  const { status, user, endedBy } = useAuth();
   const location = useLocation();
 
   if (status === 'loading') return <FullPageSpinner label="Restoring your session" />;
   if (status === 'anonymous' || !user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+    // After a deliberate logout, don't carry the previous user's page into
+    // the next sign-in; after expiry, return the same user to where they were.
+    const state = endedBy === 'logout' ? undefined : { from: location.pathname + location.search };
+    return <Navigate to="/login" replace state={state} />;
   }
   if (user.role !== role) return <Navigate to={HOME_BY_ROLE[user.role]} replace />;
   return children;
