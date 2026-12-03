@@ -4,9 +4,6 @@
 where citizens report potholes, broken streetlights, overflowing bins and leaks with a photo,
 and municipal staff triage, assign, resolve and analyse them.
 
-**Live demo:** _<Vercel URL — added after deployment>_ · **API:** _<Render URL>_ ·
-**Repository:** https://github.com/Ayuuusshhhhhhhhh/CivicTrack
-
 > The API runs on Render's free tier and sleeps after 15 idle minutes. The first request after
 > that takes up to a minute; the app shows "Waking up the server" meanwhile.
 
