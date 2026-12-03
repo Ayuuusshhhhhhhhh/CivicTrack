@@ -8,45 +8,52 @@ Browser (React SPA)  --HTTPS + JWT-->  Express REST API  -->  MongoDB (Mongoose)
                                               +-->  Cloudinary (complaint photos)
 ```
 
-One npm-workspaces repository holds two apps, `server/` and `client/`, that are
-deployed separately (for example API on Render, SPA on Vercel or Netlify).
+One npm-workspaces repository holds two apps, `server/` and `client/`, deployed
+separately: the SPA on Vercel, the API on Render, data on MongoDB Atlas and photos on
+Cloudinary (see "Deployment and demo mode" below).
 
 ## Folder structure
 
 ```
 CivicTrack/
-├── package.json            workspaces + root scripts (dev, build, lint, typecheck)
+├── package.json            workspaces + root scripts (dev, build, lint, test, test:e2e, perf:*)
+├── render.yaml             Render Blueprint for the API
+├── .node-version           Node 24 for Render
 ├── eslint.config.mjs       one lint config for both apps
-├── docs/
+├── docs/                   ARCHITECTURE.md, DEPLOYMENT.md, screenshots/
+├── scripts/                run-e2e.mjs (browser test runner), serve-dist.mjs,
+│                           verify-production.mjs, demo illustration generator
 ├── server/
+│   ├── demo/illustrations/ generated demo "photos" (one per category)
+│   ├── tests/              unit/, integration/ (Vitest + Supertest), smoke/, perf/, support/
 │   └── src/
 │       ├── server.ts       process entry: connect DB, listen, graceful shutdown
 │       ├── app.ts          builds the Express app (importable by tests)
 │       ├── config/         env validation (zod), db, cloudinary
-│       ├── models/         Mongoose schemas: User, Complaint
+│       ├── models/         Mongoose schemas: User, Complaint, Counter
 │       ├── validators/     zod request schemas
-│       ├── middleware/     auth, roles, validate, upload, error handling
+│       ├── middleware/     auth, roles, validate, upload, rate limits, error handling
 │       ├── controllers/    HTTP layer: read req, call service, send response
-│       ├── services/       business rules (ownership, status transitions)
+│       ├── services/       business rules (ownership, status transitions, demo rules)
 │       ├── routes/         one router per feature, mounted in routes/index.ts
+│       ├── demo/           synthetic dataset and the idempotent demo seed
+│       ├── scripts/        seedAdmin, seedDemo, indexReport
 │       ├── constants/      categories, statuses, departments
-│       └── utils/          ApiError, response helpers
+│       └── utils/          ApiError, response helpers, JWT, time zones, image metadata
 └── client/
+    ├── vercel.json         Vercel build, SPA rewrite and security headers
+    ├── scripts/            headless-Chrome suites (auth, citizen, admin, a11y, demo)
     └── src/
-        ├── main.tsx        providers (Toast → Auth) + RouterProvider
+        ├── main.tsx        providers (Toast → Auth) + RouterProvider, server warm-up
         ├── styles/         design tokens (Tailwind v4 @theme) + marketing utilities
-        ├── lib/            axios instance + interceptors, token storage, cn()
+        ├── lib/            axios instance + interceptors, cold-start waker, token storage
         ├── context/        AuthProvider / auth-context, ToastProvider / toast-context
-        ├── hooks/          useInView, useScrolled, useCountUp, usePrefersReducedMotion, useDocumentMeta
+        ├── hooks/          useQuery, useInView, useScrolled, useCountUp, ...
         ├── routes/         router.tsx (route table), guards.tsx (RequireAuth, GuestOnly)
-        ├── components/
-        │   ├── ui/         Button, FormField, FormAlert, Logo, StatusBadge, Spinner, Container
-        │   ├── layout/     AuthLayout, SkipLink
-        │   └── landing/    Navbar, hero/*, ProblemSection, HowItWorks, Features,
-        │                   ProductPreview, About, FinalCta, Footer, Reveal, SpotlightCard
-        ├── features/auth/  authApi.ts (API calls), validation.ts (mirrors server rules)
-        ├── pages/          Landing, Login, Register, Workspace (temporary), NotFound
-        └── types/          auth + complaint vocabularies (mirror the server constants)
+        ├── components/     app/ (AppShell, notices), ui/, layout/, landing/
+        ├── features/       auth/, complaints/, admin/ (API calls, hooks, components)
+        ├── pages/          landing, auth, citizen/*, admin/*, NotFound
+        └── types/          auth, complaint and admin shapes (mirror the server)
 ```
 
 ## Key decisions
@@ -522,6 +529,80 @@ The final run had no serious or critical violations.
   out. Before, it silently logged the user out.
 - The database-unavailable 503 carries a user-facing message that the existing error states
   show as is.
+
+## Deployment and demo mode (Phase 8)
+
+Step-by-step instructions: [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Hosting
+
+| Part     | Host                                 | Configuration                                                                                                                                                                                           |
+| -------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend | Vercel, Root Directory `client`      | `client/vercel.json`: install from the repo root (workspace lockfile), SPA rewrite to `index.html`, security headers, immutable caching for `/assets/*`                                                 |
+| API      | Render free web service              | `render.yaml`: build `npm ci --include=dev` + `tsc`, start `node dist/server.js`, health check `/api/health`, auto-deploy off, secrets entered in the dashboard (`sync: false`), `JWT_SECRET` generated |
+| Database | Atlas, database `civictrack_prod`    | Scoped user (`readWrite` on that database only); Network Access limited to Render's published outbound ranges                                                                                           |
+| Photos   | Cloudinary, folder `civictrack-prod` | Same account; development and tests use other folders                                                                                                                                                   |
+
+Node 24 is pinned with `.node-version` (Render) and `engines` (Vercel and npm).
+
+**Proxy:** `trust proxy` is a hop count from `TRUST_PROXY_HOPS` (default 1), never `true`,
+so clients can't spoof `X-Forwarded-For` to dodge rate limits. `CLIENT_IP_CHECK=true`
+temporarily exposes `GET /api/health/client-ip` to confirm the count after deploying.
+
+**Security headers on the site:** the build writes a Content-Security-Policy `<meta>` tag
+(`client/vite.config.ts`) whose `connect-src` is exactly the API origin from `VITE_API_URL`;
+scripts only from the site itself. `vercel.json` adds `frame-ancestors 'none'`,
+`X-Frame-Options`, `nosniff`, referrer, permissions and opener policies. A Vercel build without
+`VITE_API_URL` fails on purpose.
+
+**Cold starts:** `client/src/lib/serverWake.ts`. The app pings `/api/health` in the background
+at startup; the landing page never waits for it. API requests wait until the API itself
+answers (up to 100 s) and only then start their own timeout, so a login is never sent to a
+sleeping server. A small "Waking up the server" notice appears only if a request the user is
+waiting for is held up for more than 2.5 s.
+
+### Demo mode
+
+Two public accounts, both `isDemo: true` and created only by `npm run seed:demo`
+(registration can never set the flag). All rules are in `server/src/services/demo.ts`:
+
+| Account               | Can                                                                      | Can't (enforced by the API)                                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Demo admin            | read every admin screen                                                  | see any non-synthetic complaint (lists, search, stats and analytics filter `isDemo: true`; detail returns 404); change anything (`403 DEMO_READ_ONLY` on status, assign, remarks, in middleware and again in the service) |
+| Demo citizen (shared) | read its seeded complaints; file text-only complaints (marked synthetic) | upload photos (`403 DEMO_UPLOADS_DISABLED` before the file is parsed); file more than 50 of its own complaints in total                                                                                                   |
+
+Synthetic data (`server/src/demo/demoData.ts`): 25 complaints over the last 60 days covering
+every category, department and status, filed by fictional residents of a fictional city on
+the reserved `demo.civictrack.example` domain. Photos are generated illustrations
+(`server/demo/illustrations/`, made by `npm run demo:illustrations`), each labelled
+"Illustration · demo data".
+
+`seedDemo` is idempotent. Accounts are matched by email, and complaints by a fixed
+Idempotency-Key, so a second run finds everything and uploads nothing. It never deletes,
+never overwrites passwords, never touches non-demo records, and stops if a configured demo
+email belongs to a normal account. Seeded complaints go through the real service code
+(metadata stripping, random photo IDs, the status lifecycle) and are then backdated.
+
+A partial index (`demo_createdAt`, filtered on `isDemo: true`) serves the demo admin's lists
+without costing anything for real complaints.
+
+### Indexes in existing databases
+
+`npm run db:indexes -w server` is a read-only report comparing the indexes in the database
+with those declared in the schemas. `civictrack_prod` starts empty and gets exactly the
+declared set. The development database still has the pre-Phase 7 indexes; they're listed as
+EXTRA and were not removed.
+
+### Verification
+
+- `npm run test:e2e -- --prod` runs every browser suite against the compiled API
+  (`NODE_ENV=production`) and the production client build, served with `vercel.json`'s
+  rewrite and headers (`scripts/serve-dist.mjs`) and calling the API cross-origin, so CORS
+  and the CSP are exercised as in production.
+- `scripts/verify-production.mjs` checks the live deployment: health, CORS, headers,
+  errors, protected routes, deep links, demo restrictions and, with `--write`, one tagged
+  synthetic registration and photo complaint (idempotent on re-runs). It's validated
+  locally with `npm run test:e2e -- verify --prod`.
 
 ## Extensibility for later versions
 

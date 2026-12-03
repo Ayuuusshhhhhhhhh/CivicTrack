@@ -69,7 +69,9 @@ let blob2;
 page.on(async (msg) => {
   if (msg.method !== 'Fetch.requestPaused') return;
   const { requestId, request } = msg.params;
-  const decision = interceptRule ? await interceptRule(request) : null;
+  // CORS preflights (production mode is cross-origin) always pass through.
+  const decision =
+    interceptRule && request.method !== 'OPTIONS' ? await interceptRule(request) : null;
   if (decision?.hold) {
     decision.hold(() => page.send('Fetch.continueRequest', { requestId }).catch(() => {}));
   } else if (decision?.status) {
@@ -77,7 +79,12 @@ page.on(async (msg) => {
       .send('Fetch.fulfillRequest', {
         requestId,
         responseCode: decision.status,
-        responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+        // In production mode the app calls the API cross-origin, so a faked
+        // response needs CORS headers like the real API sends.
+        responseHeaders: [
+          { name: 'Content-Type', value: 'application/json' },
+          { name: 'Access-Control-Allow-Origin', value: new URL(BASE).origin },
+        ],
         body: Buffer.from(JSON.stringify(decision.body)).toString('base64'),
       })
       .catch(() => {});

@@ -19,7 +19,8 @@ export function createApp() {
 
   // Required on hosts like Render/Railway that sit behind a proxy, so
   // rate limiting sees the real client IP instead of the proxy's.
-  if (env.isProduction) app.set('trust proxy', 1);
+  // TRUST_PROXY_HOPS is the number of proxies (1 by default).
+  if (env.isProduction) app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   app.disable('x-powered-by');
   app.use(helmet());

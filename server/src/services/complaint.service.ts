@@ -21,6 +21,14 @@ import type {
   UpdateStatusInput,
 } from '../validators/complaint.validators.js';
 import { nextComplaintId } from './complaintId.service.js';
+import {
+  DEMO_CITIZEN_COMPLAINT_CAP,
+  DEMO_SEED_KEY_PREFIX,
+  adminScope,
+  assertCanModify,
+  demoCapReached,
+  demoUploadsDisabled,
+} from './demo.js';
 import { deleteImage, isImageStorageEnabled, uploadImage } from './imageStorage.service.js';
 
 /* -------------------------------------------------------------------------- */
@@ -205,8 +213,12 @@ async function paginate(
   };
 }
 
-async function findForAdmin(complaintId: string): Promise<LeanComplaint> {
-  const complaint = await Complaint.findOne({ complaintId })
+async function findForAdmin(
+  complaintId: string,
+  viewer?: Pick<AuthUser, 'isDemo'>,
+): Promise<LeanComplaint> {
+  // A demo admin opening a real complaint gets the same 404 as a missing one.
+  const complaint = await Complaint.findOne({ complaintId, ...adminScope<IComplaint>(viewer) })
     .populate(ADMIN_POPULATE)
     .lean<LeanComplaint>();
   if (!complaint) throw ApiError.notFound('Complaint not found');
@@ -327,11 +339,28 @@ export async function submitComplaint(
   input: CreateComplaintInput,
   image?: { buffer: Buffer },
   idempotencyKey?: string,
+  /**
+   * Server-side only (the demo seed; never reachable over HTTP): lets a
+   * demo resident's seeded complaint carry an illustration.
+   */
+  options: { demoSeed?: boolean } = {},
 ): Promise<{ complaint: CitizenComplaint; replayed: boolean }> {
   const fingerprint = idempotencyKey ? submissionFingerprint(input, image) : undefined;
   if (idempotencyKey && fingerprint) {
     const replay = await findReplay(user.id, idempotencyKey, fingerprint);
     if (replay) return { complaint: replay, replayed: true };
+  }
+
+  if (user.isDemo && !options.demoSeed) {
+    // Shared demo account: text only, and a fixed total so it can't fill
+    // the database (the route also rejects multipart before parsing).
+    if (image) throw demoUploadsDisabled();
+    const filed = await Complaint.countDocuments({ citizen: user.id, isDemo: true });
+    const seeded = await Complaint.countDocuments({
+      citizen: user.id,
+      submissionKey: { $regex: `^${DEMO_SEED_KEY_PREFIX}` },
+    });
+    if (filed - seeded >= DEMO_CITIZEN_COMPLAINT_CAP) throw demoCapReached();
   }
 
   if (image && !isImageStorageEnabled()) {
@@ -357,6 +386,7 @@ export async function submitComplaint(
       imagePublicId: stored?.publicId,
       status: 'pending',
       statusHistory: [historyEntry(user, null, 'pending')],
+      isDemo: user.isDemo === true,
       ...(idempotencyKey && { submissionKey: idempotencyKey, submissionHash: fingerprint }),
     });
     return {
@@ -425,8 +455,12 @@ export async function getMyComplaint(userId: string, complaintId: string) {
 /* Admin operations                                                             */
 /* -------------------------------------------------------------------------- */
 
-export async function listAllComplaints(query: ListAllComplaintsQuery) {
+export async function listAllComplaints(
+  query: ListAllComplaintsQuery,
+  viewer?: Pick<AuthUser, 'isDemo'>,
+) {
   const filter: QueryFilter<IComplaint> = {
+    ...adminScope<IComplaint>(viewer),
     ...(query.status && { status: query.status }),
     ...(query.category && { category: query.category }),
     ...(query.department && {
@@ -445,8 +479,8 @@ export async function listAllComplaints(query: ListAllComplaintsQuery) {
   return { items: items.map(toAdminSummary), meta };
 }
 
-export async function getComplaintForAdmin(complaintId: string) {
-  return toAdminComplaint(await findForAdmin(complaintId));
+export async function getComplaintForAdmin(complaintId: string, viewer?: Pick<AuthUser, 'isDemo'>) {
+  return toAdminComplaint(await findForAdmin(complaintId, viewer));
 }
 
 /**
@@ -463,6 +497,7 @@ export async function getComplaintForAdmin(complaintId: string) {
  *    recording a transition from a stale state.
  */
 export async function updateStatus(admin: AuthUser, complaintId: string, input: UpdateStatusInput) {
+  assertCanModify(admin);
   const current = await Complaint.findOne({ complaintId }).select('status').lean();
   if (!current) throw ApiError.notFound('Complaint not found');
 
@@ -520,6 +555,7 @@ export async function assignDepartment(
   complaintId: string,
   department: Department,
 ) {
+  assertCanModify(admin);
   const updated = await Complaint.findOneAndUpdate(
     { complaintId, status: { $in: OPEN_STATUSES } },
     { $set: { assignedDepartment: department, assignedBy: admin.id, assignedAt: new Date() } },
@@ -537,6 +573,7 @@ export async function assignDepartment(
 
 /** Set the remarks shown to the citizen. Allowed in any status. */
 export async function updateRemarks(admin: AuthUser, complaintId: string, remarks: string) {
+  assertCanModify(admin);
   const updated = await Complaint.findOneAndUpdate(
     { complaintId },
     { $set: { adminRemarks: remarks, remarksUpdatedBy: admin.id, remarksUpdatedAt: new Date() } },

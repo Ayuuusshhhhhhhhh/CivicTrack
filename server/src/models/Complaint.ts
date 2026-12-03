@@ -43,6 +43,11 @@ export interface IComplaint {
   remarksUpdatedBy?: Types.ObjectId;
   remarksUpdatedAt?: Date;
   statusHistory: IStatusHistoryEntry[];
+  /**
+   * Synthetic demo data (seeded, or filed by a demo account). The demo
+   * admin can only see these; everyone else sees them as normal records.
+   */
+  isDemo: boolean;
   /** Client-generated Idempotency-Key of the request that created this complaint (internal). */
   submissionKey?: string;
   /** SHA-256 of that request's content, to detect a key reused for a different payload (internal). */
@@ -89,6 +94,7 @@ const complaintSchema = new Schema<IComplaint>(
     statusHistory: { type: [statusHistorySchema], default: [] },
     // Idempotency bookkeeping. Never returned by the API (the serializers
     // are allowlists) and not loaded unless explicitly selected.
+    isDemo: { type: Boolean, default: false, immutable: true },
     submissionKey: { type: String, select: false, immutable: true },
     submissionHash: { type: String, select: false, immutable: true },
   },
@@ -128,6 +134,14 @@ complaintSchema.index({ updatedAt: -1, _id: -1 });
  * indexed. Complaints created before Phase 7 (or without the header) have
  * no key and are simply not in the index, so they can never collide.
  */
+/**
+ * Demo admin views ({ isDemo: true }, newest first). Partial, so it only
+ * holds the few synthetic records and costs nothing for real complaints.
+ */
+complaintSchema.index(
+  { createdAt: -1, _id: -1 },
+  { name: 'demo_createdAt', partialFilterExpression: { isDemo: true } },
+);
 complaintSchema.index(
   { citizen: 1, submissionKey: 1 },
   {

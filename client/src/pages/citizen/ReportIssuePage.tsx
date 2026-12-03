@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { FormAlert } from '@/components/ui/FormAlert';
 import { CharCount, TextAreaField, TextField } from '@/components/ui/FormField';
+import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { createComplaint } from '@/features/complaints/complaintApi';
 import {
@@ -49,6 +50,7 @@ interface FormProblem {
 export default function ReportIssuePage() {
   useDocumentMeta('Report an issue · CivicTrack', 'light');
   const toast = useToast();
+  const { user } = useAuth();
   const [values, setValues] = useState<ComplaintFormValues>(EMPTY_FORM);
   const [touched, setTouched] = useState<Partial<Record<ComplaintField, boolean>>>({});
   const [serverErrors, setServerErrors] = useState<ComplaintErrors>({});
@@ -359,18 +361,26 @@ export default function ReportIssuePage() {
           description="Optional, but a photo helps the team see the problem straight away."
           optional
         >
-          <ImagePicker
-            image={image}
-            onSelect={onSelectImage}
-            onRemove={() => {
-              clear();
-              setImageError(undefined);
-              setProblem(null);
-            }}
-            error={imageError}
-            disabled={busy}
-            uploadProgress={phase.kind === 'uploading' ? phase.progress : undefined}
-          />
+          {user?.isDemo ? (
+            // The API refuses uploads from the shared demo account.
+            <p className="rounded-xl bg-slate-50 px-4 py-3.5 text-[13.5px] leading-relaxed text-slate-600 ring-1 ring-slate-200 ring-inset">
+              Photo uploads are turned off for the shared demo account. Register your own account to
+              attach a photo.
+            </p>
+          ) : (
+            <ImagePicker
+              image={image}
+              onSelect={onSelectImage}
+              onRemove={() => {
+                clear();
+                setImageError(undefined);
+                setProblem(null);
+              }}
+              error={imageError}
+              disabled={busy}
+              uploadProgress={phase.kind === 'uploading' ? phase.progress : undefined}
+            />
+          )}
         </Section>
 
         <div className="bg-canvas/90 sticky bottom-0 z-10 -mx-4 border-t border-slate-200/80 px-4 py-4 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">

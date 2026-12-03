@@ -9,6 +9,8 @@ import {
   type Department,
 } from '../constants/complaints.js';
 import { Complaint } from '../models/Complaint.js';
+import type { AuthUser } from '../types/express.js';
+import { adminScope } from './demo.js';
 import { ApiError } from '../utils/ApiError.js';
 import {
   addDays,
@@ -49,11 +51,13 @@ export interface AdminStats {
   resolutionRate: number | null;
 }
 
-export async function getStats(): Promise<AdminStats> {
+export async function getStats(user?: Pick<AuthUser, 'isDemo'>): Promise<AdminStats> {
   const [result] = await Complaint.aggregate<{
     byStatus: { _id: ComplaintStatus; count: number }[];
     unassignedOpen: { count: number }[];
   }>([
+    // Demo admins: synthetic complaints only (see services/demo.ts).
+    ...(user?.isDemo ? [{ $match: adminScope(user) }] : []),
     {
       $facet: {
         byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
@@ -137,7 +141,10 @@ const HOUR_MS = 3_600_000;
 const roundHours = (ms: number | null | undefined) =>
   typeof ms === 'number' ? Math.round((ms / HOUR_MS) * 10) / 10 : null;
 
-export async function getAnalytics(query: AnalyticsQuery): Promise<AdminAnalytics> {
+export async function getAnalytics(
+  query: AnalyticsQuery,
+  user?: Pick<AuthUser, 'isDemo'>,
+): Promise<AdminAnalytics> {
   const tz = query.tz;
   const to = query.to ?? todayIn(tz);
   const from = query.from ?? addDays(to, -29);
@@ -169,7 +176,7 @@ export async function getAnalytics(query: AnalyticsQuery): Promise<AdminAnalytic
 
   const pipeline: PipelineStage[] = [
     // Uses the { createdAt: -1 } index.
-    { $match: { createdAt: { $gte: start, $lt: end } } },
+    { $match: { createdAt: { $gte: start, $lt: end }, ...adminScope(user) } },
     {
       $facet: {
         byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],

@@ -4,6 +4,14 @@
  *   npm run test:e2e                       all suites
  *   npm run test:e2e -- citizen admin      selected suites
  *   npm run test:e2e -- --shots <dir>      also choose the screenshot folder
+ *   npm run test:e2e -- --prod             production mode (see below)
+ *
+ * Production mode builds both apps first, then runs the compiled API
+ * (`node dist/server.js`, NODE_ENV=production, trust proxy on) and serves
+ * the production client build with the same rewrite and headers as
+ * client/vercel.json (scripts/serve-dist.mjs). The app calls the API
+ * cross-origin through VITE_API_URL, so CORS and the CSP are exercised
+ * exactly as on Vercel + Render.
  *
  * For every suite it:
  *   1. starts a fresh API (port 5090) on civictrack_smoke + civictrack-smoke
@@ -22,7 +30,7 @@
  * ports are already in use, the run stops instead of killing anything.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +48,11 @@ const SUITES = {
   citizen: { file: 'citizen-e2e.mjs', devtools: 9450 },
   admin: { file: 'admin-e2e.mjs', devtools: 9470 },
   a11y: { file: 'a11y-check.mjs', devtools: 9490 },
+  demo: { file: 'demo-e2e.mjs', devtools: 9520 },
+  // Not part of the default run: regenerates the README screenshots.
+  screenshots: { file: 'readme-screenshots.mjs', devtools: 9530, optional: true },
+  // Production mode only: the live-site verification against the local stack.
+  verify: { file: 'verify-local.mjs', devtools: 9540, optional: true },
 };
 
 const args = process.argv.slice(2);
@@ -49,7 +62,11 @@ const shotsRoot =
 const selected = args.filter(
   (a, i) => !a.startsWith('--') && (shotsIndex < 0 || i !== shotsIndex + 1),
 );
-const suites = selected.length ? selected : Object.keys(SUITES);
+const suites = selected.length
+  ? selected
+  : Object.keys(SUITES).filter((name) => !SUITES[name].optional);
+const PROD = args.includes('--prod');
+const prodClientDir = path.join(tmpdir(), `ct-prod-client-${RUN_TAG}`);
 for (const name of suites) {
   if (!SUITES[name]) {
     console.error(`Unknown suite "${name}". Choose from: ${Object.keys(SUITES).join(', ')}`);
@@ -163,11 +180,13 @@ async function apiReady() {
 }
 
 function startApi() {
-  return start('API', process.execPath, ['--import', 'tsx', 'src/server.ts'], {
+  const entry = PROD ? ['dist/server.js'] : ['--import', 'tsx', 'src/server.ts'];
+  return start('API', process.execPath, entry, {
     cwd: serverDir,
     env: {
       ...process.env,
-      NODE_ENV: 'development',
+      NODE_ENV: PROD ? 'production' : 'development',
+      TRUST_PROXY_HOPS: '1',
       PORT: String(API_PORT),
       CLIENT_URL: WEB,
       // Isolation: these two always win over anything in server/.env.
@@ -190,6 +209,7 @@ function runSuite(name) {
         E2E_BASE_URL: WEB,
         E2E_RUN_TAG: RUN_TAG,
         E2E_DEVTOOLS_PORT: String(devtools),
+        E2E_PROD: PROD ? '1' : '',
       },
     });
     children.add(child);
@@ -217,16 +237,65 @@ try {
     }
   }
 
-  console.log(`[e2e] run ${RUN_TAG}, screenshots in ${shotsRoot}`);
-  vite = start(
-    'Vite',
-    process.execPath,
-    [path.join(root, 'node_modules/vite/bin/vite.js'), '--port', String(WEB_PORT), '--strictPort'],
-    {
-      cwd: clientDir,
-      env: { ...process.env, VITE_API_PROXY_TARGET: `http://localhost:${API_PORT}` },
-    },
+  console.log(
+    `[e2e] run ${RUN_TAG}${PROD ? ' (production mode)' : ''}, screenshots in ${shotsRoot}`,
   );
+  if (PROD) {
+    console.log('[e2e] building the API and the client...');
+    const build = (cmd, cmdArgs, options) => {
+      const r = spawnSync(cmd, cmdArgs, { stdio: 'inherit', shell: false, ...options });
+      if (r.status !== 0) throw new Error(`build failed: ${cmdArgs.join(' ')}`);
+    };
+    build(
+      process.execPath,
+      [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.build.json'],
+      {
+        cwd: serverDir,
+      },
+    );
+    build(
+      process.execPath,
+      [
+        path.join(root, 'node_modules/vite/bin/vite.js'),
+        'build',
+        '--outDir',
+        prodClientDir,
+        '--emptyOutDir',
+        '--logLevel',
+        'warn',
+      ],
+      { cwd: clientDir, env: { ...process.env, VITE_API_URL: `http://localhost:${API_PORT}/api` } },
+    );
+    vite = start(
+      'Web',
+      process.execPath,
+      [
+        path.join(root, 'scripts/serve-dist.mjs'),
+        '--dir',
+        prodClientDir,
+        '--port',
+        String(WEB_PORT),
+        '--api',
+        `http://localhost:${API_PORT}`,
+      ],
+      { cwd: root },
+    );
+  } else {
+    vite = start(
+      'Vite',
+      process.execPath,
+      [
+        path.join(root, 'node_modules/vite/bin/vite.js'),
+        '--port',
+        String(WEB_PORT),
+        '--strictPort',
+      ],
+      {
+        cwd: clientDir,
+        env: { ...process.env, VITE_API_PROXY_TARGET: `http://localhost:${API_PORT}` },
+      },
+    );
+  }
   await waitFor('Vite', () => isListening(WEB), vite);
 
   for (const name of suites) {
@@ -252,6 +321,7 @@ try {
 } finally {
   if (vite) await stop(vite);
   await cleanupAll();
+  if (PROD) rmSync(prodClientDir, { recursive: true, force: true });
 }
 
 console.log('\n[e2e] Summary');

@@ -4,6 +4,7 @@ import { authenticate, authorize } from '../middleware/auth.js';
 import { complaintCreateLimiter } from '../middleware/rateLimiters.js';
 import { uploadComplaintImage } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
+import { forbidDemoUploads, forbidDemoWrites } from '../services/demo.js';
 import {
   assignDepartmentSchema,
   complaintIdParamsSchema,
@@ -40,6 +41,7 @@ complaintRouter.post(
   '/',
   citizen,
   complaintCreateLimiter,
+  forbidDemoUploads, // before multipart parsing: demo accounts can't send photos
   uploadComplaintImage, // parses multipart; must run before body validation
   validate({ body: createComplaintSchema }),
   complaintController.create,
@@ -64,6 +66,7 @@ complaintRouter.get('/:complaintId', admin, idParams, complaintController.getOne
 complaintRouter.patch(
   '/:complaintId/status',
   admin,
+  forbidDemoWrites,
   idParams,
   validate({ body: updateStatusSchema }),
   complaintController.updateStatus,
@@ -71,6 +74,7 @@ complaintRouter.patch(
 complaintRouter.patch(
   '/:complaintId/assign',
   admin,
+  forbidDemoWrites,
   idParams,
   validate({ body: assignDepartmentSchema }),
   complaintController.assign,
@@ -78,6 +82,7 @@ complaintRouter.patch(
 complaintRouter.patch(
   '/:complaintId/remarks',
   admin,
+  forbidDemoWrites,
   idParams,
   validate({ body: updateRemarksSchema }),
   complaintController.updateRemarks,

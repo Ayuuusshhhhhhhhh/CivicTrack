@@ -16,6 +16,7 @@ const citizen: User = {
   name: 'Asha',
   email: 'asha@example.test',
   role: 'citizen',
+  isDemo: false,
   createdAt: '',
   updatedAt: '',
 };

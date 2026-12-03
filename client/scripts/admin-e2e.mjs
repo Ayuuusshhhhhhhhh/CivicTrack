@@ -55,7 +55,9 @@ let interceptRule = null;
 page.on(async (msg) => {
   if (msg.method !== 'Fetch.requestPaused') return;
   const { requestId, request } = msg.params;
-  const decision = interceptRule ? await interceptRule(request) : null;
+  // CORS preflights (production mode is cross-origin) always pass through.
+  const decision =
+    interceptRule && request.method !== 'OPTIONS' ? await interceptRule(request) : null;
   if (decision?.hold)
     decision.hold(() => page.send('Fetch.continueRequest', { requestId }).catch(() => {}));
   else await page.send('Fetch.continueRequest', { requestId }).catch(() => {});

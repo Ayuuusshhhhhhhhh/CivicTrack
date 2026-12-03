@@ -315,7 +315,8 @@ try {
       `location.pathname === '/dashboard' && document.body.innerText.includes(${JSON.stringify(email)})`,
     ),
   );
-  const meReq = requests.filter((r) => r.url.endsWith('/api/auth/me')).at(-1);
+  // GET only: cross-origin (production mode) also reports the CORS preflight.
+  const meReq = requests.filter((r) => r.url.endsWith('/api/auth/me') && r.method === 'GET').at(-1);
   check(
     'session restored via GET /auth/me with Bearer token',
     !!meReq &&

@@ -19,6 +19,11 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'],
     setupFiles: ['tests/support/testEnv.ts'],
     environment: 'node',
+    // Worker threads, not child-process forks: on Windows, forked workers
+    // intermittently died at exit with a native fail-fast (0xC0000409) in
+    // about 1 of 3 full runs; threads passed 10 of 10. Each file still gets
+    // fresh modules (isolate), so rate-limit counters don't leak.
+    pool: 'threads',
     env: { NODE_ENV: 'test' },
     fileParallelism: false,
     isolate: true,

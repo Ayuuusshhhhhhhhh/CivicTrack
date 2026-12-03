@@ -505,7 +505,13 @@ async function main() {
   const counterBefore =
     (await Counter.findById(`complaint-${new Date().getUTCFullYear()}`).lean())?.seq ?? 0;
   const dbFailure = await createComplaint(
-    { id: aliceUser!._id.toString(), name: 'Alice', email: 'alice@example.test', role: 'citizen' },
+    {
+      id: aliceUser!._id.toString(),
+      name: 'Alice',
+      email: 'alice@example.test',
+      role: 'citizen',
+      isDemo: false,
+    },
     { ...valid(), title: 'abc' } as never,
     { buffer: TINY_PNG },
   ).then(

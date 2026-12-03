@@ -1,0 +1,48 @@
+# Render Blueprint for the CivicTrack API (docs/DEPLOYMENT.md walks through it).
+# No secrets live here: values marked `sync: false` are entered once in the
+# Render Dashboard when the Blueprint is created.
+services:
+  - type: web
+    name: civictrack-api
+    runtime: node
+    plan: free
+    # Choose the region closest to the Atlas cluster. It can't be changed later.
+    region: singapore
+    # npm workspaces: install from the repo root (the lockfile lives there).
+    # --include=dev: TypeScript is a dev dependency, and NODE_ENV=production
+    # would otherwise make npm skip it during the build.
+    buildCommand: npm ci --include=dev --workspace=server --include-workspace-root=false && npm run build -w server
+    startCommand: npm run start -w server
+    healthCheckPath: /api/health
+    # Deploy only when you trigger it (Manual Deploy), never on every push.
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_DB_NAME
+        value: civictrack_prod
+      - key: CLOUDINARY_FOLDER
+        value: civictrack-prod
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: BCRYPT_SALT_ROUNDS
+        value: '12'
+      # Proxies between the visitor and the API. Confirm after the first
+      # deploy with CLIENT_IP_CHECK (see docs/DEPLOYMENT.md, step 6).
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: CLIENT_IP_CHECK
+        value: 'false'
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      # The Vercel production URL, e.g. https://civictrack.vercel.app
+      - key: CLIENT_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

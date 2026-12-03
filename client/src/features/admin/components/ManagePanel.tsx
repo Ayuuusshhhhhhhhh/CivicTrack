@@ -36,6 +36,8 @@ export type MutationKind = 'status' | 'assign' | 'remarks';
 
 interface ManagePanelProps {
   complaint: AdminComplaint;
+  /** Demo admin: show everything, change nothing. */
+  readOnly?: boolean;
   busy: MutationKind | null;
   fieldError?: { kind: MutationKind; message: string } | null;
   onStatus: (status: ComplaintStatus, remarks: string) => Promise<boolean>;
@@ -88,12 +90,22 @@ export function ManagePanel(props: ManagePanelProps) {
           </span>
         ) : null}
       </div>
-      <div className="divide-y divide-slate-100">
-        <StatusSection {...props} />
-        <DepartmentSection {...props} />
-        {/* Remount when the stored remarks change, so the editor shows the latest text. */}
-        <RemarksSection key={props.complaint.remarksUpdatedAt ?? 'none'} {...props} />
-      </div>
+      {props.readOnly ? (
+        <p className="flex items-start gap-2 border-b border-slate-100 bg-amber-50 px-5 py-3 text-[12.5px] leading-relaxed text-amber-900">
+          <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          Read-only demo: you can explore every option, but changes are turned off.
+        </p>
+      ) : null}
+      {/* A disabled fieldset disables every control inside it (the server
+          refuses demo changes regardless). */}
+      <fieldset disabled={props.readOnly} className="m-0 min-w-0 border-0 p-0">
+        <div className="divide-y divide-slate-100">
+          <StatusSection {...props} />
+          <DepartmentSection {...props} />
+          {/* Remount when the stored remarks change, so the editor shows the latest text. */}
+          <RemarksSection key={props.complaint.remarksUpdatedAt ?? 'none'} {...props} />
+        </div>
+      </fieldset>
     </section>
   );
 }

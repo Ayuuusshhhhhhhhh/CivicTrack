@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Outlet, ScrollRestoration } from 'react-router';
+import { ServerWakeNotice } from '@/components/app/ServerWakeNotice';
 import { FullPageSpinner } from '@/components/ui/Spinner';
 import LandingPage from '@/pages/LandingPage';
 import { GuestOnly, RequireAuth } from './guards';
@@ -56,6 +57,7 @@ function RootLayout() {
     <>
       <ScrollRestoration />
       <Outlet />
+      <ServerWakeNotice />
     </>
   );
 }

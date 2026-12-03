@@ -30,12 +30,18 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     throw ApiError.unauthorized('Invalid authentication token', 'INVALID_TOKEN');
   }
 
-  const user = await User.findById(payload.sub).select('name email role').lean();
+  const user = await User.findById(payload.sub).select('name email role isDemo').lean();
   if (!user) {
     throw ApiError.unauthorized('This account no longer exists', 'USER_NOT_FOUND');
   }
 
-  req.user = { id: user._id.toString(), name: user.name, email: user.email, role: user.role };
+  req.user = {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isDemo: user.isDemo === true,
+  };
   next();
 };
 

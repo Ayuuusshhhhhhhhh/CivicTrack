@@ -2,6 +2,7 @@ import {
   BarChart3,
   ClipboardList,
   FileText,
+  FlaskConical,
   Inbox,
   LayoutGrid,
   LogOut,
@@ -78,6 +79,35 @@ const WORKSPACES: Record<'citizen' | 'admin', WorkspaceConfig> = {
   },
 };
 
+/**
+ * Shown to the public demo accounts. The restrictions themselves are
+ * enforced by the API (server/src/services/demo.ts).
+ */
+function DemoNotice({ workspace }: { workspace: 'citizen' | 'admin' }) {
+  const { user } = useAuth();
+  if (!user?.isDemo) return null;
+  return (
+    <div
+      role="note"
+      className="mb-6 flex items-start gap-3 rounded-xl bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-950 ring-1 ring-amber-200/80 ring-inset"
+    >
+      <FlaskConical className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden />
+      {workspace === 'admin' ? (
+        <p>
+          <strong className="font-semibold">Read-only demo.</strong> You're browsing synthetic
+          complaints with the full admin tools. Saving changes is turned off.
+        </p>
+      ) : (
+        <p>
+          <strong className="font-semibold">Shared demo account.</strong> Everything here is
+          synthetic and visible to other visitors, so don't enter personal details. Photo uploads
+          are off; register your own account to try them.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AppShell({ workspace = 'citizen' }: { workspace?: 'citizen' | 'admin' }) {
   const config = WORKSPACES[workspace];
   return (
@@ -92,6 +122,7 @@ export function AppShell({ workspace = 'citizen' }: { workspace?: 'citizen' | 'a
           id="main"
           className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-10"
         >
+          <DemoNotice workspace={workspace} />
           <Outlet />
         </main>
       </div>

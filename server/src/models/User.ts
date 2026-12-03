@@ -9,6 +9,12 @@ export interface IUser {
   /** bcrypt hash. Never the plain password once saved. */
   password: string;
   role: Role;
+  /**
+   * Public demo account (set only by the demo seed, never by any API).
+   * Demo admins are read-only and only see synthetic data; demo citizens
+   * can't upload photos. See services/demo.ts.
+   */
+  isDemo: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +32,7 @@ export interface PublicUser {
   name: string;
   email: string;
   role: Role;
+  isDemo: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -62,6 +69,7 @@ const userSchema = new Schema<IUser, UserModel, IUserMethods>(
       default: 'citizen',
       required: true,
     },
+    isDemo: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
@@ -94,6 +102,7 @@ export function toPublicUser(user: {
   name: string;
   email: string;
   role: Role;
+  isDemo?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }): PublicUser {
@@ -102,6 +111,7 @@ export function toPublicUser(user: {
     name: user.name,
     email: user.email,
     role: user.role,
+    isDemo: user.isDemo === true,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

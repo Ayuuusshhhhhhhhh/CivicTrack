@@ -6,6 +6,8 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  /** Public demo account (read-only admin or photo-less shared citizen). */
+  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
 }

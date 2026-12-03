@@ -19,6 +19,7 @@ import { CopyButton } from '@/components/ui/CopyButton';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { assignDepartment, updateRemarks, updateStatus } from '@/features/admin/adminApi';
 import { ManagePanel, type MutationKind } from '@/features/admin/components/ManagePanel';
@@ -61,6 +62,7 @@ export default function AdminComplaintDetailPage() {
   const toast = useToast();
   const query = useAdminComplaint(id);
   useDocumentMeta(`${id} · CivicTrack admin`, 'light');
+  const { user } = useAuth();
 
   /**
    * Mutation state.
@@ -319,6 +321,7 @@ export default function AdminComplaintDetailPage() {
           <div className="lg:sticky lg:top-6">
             <ManagePanel
               complaint={complaint}
+              readOnly={user?.isDemo === true}
               busy={busy}
               fieldError={fieldError}
               onStatus={(status: ComplaintStatus, remarks: string) =>

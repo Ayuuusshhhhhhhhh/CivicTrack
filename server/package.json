@@ -16,7 +16,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit tests/integration/errors.test.ts",
-    "test:perf": "tsx tests/perf/measureQueries.ts"
+    "test:perf": "tsx tests/perf/measureQueries.ts",
+    "seed:demo": "tsx src/scripts/seedDemo.ts",
+    "seed:demo:prod": "node dist/scripts/seedDemo.js",
+    "db:indexes": "tsx src/scripts/indexReport.ts",
+    "db:indexes:prod": "node dist/scripts/indexReport.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -44,5 +48,8 @@
     "tsx": "^4.23.15",
     "typescript": "~6.0.0",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24.0.0 <25"
   }
 }

@@ -30,6 +30,14 @@ apiRouter.get('/health', (_req, res) => {
   );
 });
 
+// Off by default. Returns only the caller's own address, as the API sees it,
+// so TRUST_PROXY_HOPS can be checked against https://api.ipify.org.
+if (env.CLIENT_IP_CHECK) {
+  apiRouter.get('/health/client-ip', (req, res) => {
+    sendSuccess(res, { ip: req.ip ?? null, trustProxyHops: env.TRUST_PROXY_HOPS });
+  });
+}
+
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/complaints', complaintRouter);
 apiRouter.use('/admin', adminRouter);

@@ -41,7 +41,7 @@ async function smokeAdmin() {
       password: 'Fixture-pass-123',
       role: 'admin',
     }));
-  return { id: user._id.toString(), name: user.name, email, role: 'admin' as const };
+  return { id: user._id.toString(), name: user.name, email, role: 'admin' as const, isDemo: false };
 }
 
 async function main() {
@@ -100,7 +100,13 @@ async function main() {
       ] as const;
       for (let i = 0; i < count; i++) {
         await service.createComplaint(
-          { id: citizen._id.toString(), name: citizen.name, email: citizen.email, role: 'citizen' },
+          {
+            id: citizen._id.toString(),
+            name: citizen.name,
+            email: citizen.email,
+            role: 'citizen',
+            isDemo: false,
+          },
           {
             title: `Seeded test complaint ${String(i + 1).padStart(2, '0')}`,
             description: 'Seeded by the citizen e2e fixtures to exercise pagination and filters.',
@@ -139,6 +145,22 @@ async function main() {
         max_results: 5,
       })) as { resources: unknown[] };
       console.log(`[fixtures] image-exists ${found.resources.length > 0 ? 'yes' : 'no'}`);
+      break;
+    }
+    case 'seed-demo': {
+      // arg1/arg2 = demo admin email/password, arg3 = demo citizen email;
+      // the citizen password is DEMO_CITIZEN_PASSWORD or a fixed test value.
+      assertIsolated();
+      const { seedDemo } = await import('../../src/demo/seedDemo.js');
+      await seedDemo(
+        {
+          adminEmail: arg1!,
+          adminPassword: arg2!,
+          citizenEmail: arg3!,
+          citizenPassword: process.env.DEMO_CITIZEN_PASSWORD ?? 'Demo-citizen-2026',
+        },
+        (line) => console.log(`[fixtures] ${line}`),
+      );
       break;
     }
     case 'count': {

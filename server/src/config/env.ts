@@ -55,6 +55,17 @@ const envSchema = z
     // 12 rounds ≈ 200–300 ms per hash: slow for attackers, fine for one login.
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
 
+    // Reverse proxies in front of the API in production (Render: verify with
+    // CLIENT_IP_CHECK, see docs/DEPLOYMENT.md). A hop count, never `true`:
+    // trusting every hop would let clients spoof X-Forwarded-For and dodge
+    // rate limits.
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+    // Temporarily expose GET /api/health/client-ip, which echoes the IP the
+    // API sees for the caller, to confirm TRUST_PROXY_HOPS after deploying.
+    CLIENT_IP_CHECK: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     // Image storage (optional). All three or none: without them the API still
     // runs and accepts complaints without photos.
     CLOUDINARY_CLOUD_NAME: optionalString,

@@ -68,13 +68,16 @@ export async function getMine(req: Request, res: Response) {
 export async function listAll(req: Request, res: Response) {
   const { items, meta } = await complaintService.listAllComplaints(
     req.query as unknown as ListAllComplaintsQuery,
+    requireUser(req),
   );
   sendSuccess(res, { complaints: items }, { meta });
 }
 
 export async function getOne(req: Request, res: Response) {
   const { complaintId } = req.params as IdParams;
-  sendSuccess(res, { complaint: await complaintService.getComplaintForAdmin(complaintId) });
+  sendSuccess(res, {
+    complaint: await complaintService.getComplaintForAdmin(complaintId, requireUser(req)),
+  });
 }
 
 export async function updateStatus(req: Request, res: Response) {

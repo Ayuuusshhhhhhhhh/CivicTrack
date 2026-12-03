@@ -1,5 +1,6 @@
 import axios, { AxiosError } from 'axios';
 import { clearToken, getToken, UNAUTHORIZED_EVENT } from './authToken';
+import { announceWaking, createWaker } from './serverWake';
 
 /** Single Axios instance for the whole app. */
 export const api = axios.create({
@@ -7,11 +8,47 @@ export const api = axios.create({
   timeout: 15_000,
 });
 
-/** Attach the JWT, if there is one, to every request. */
-api.interceptors.request.use((config) => {
+/**
+ * Cold starts (see lib/serverWake.ts). The probe uses plain axios, without
+ * this instance's interceptors, and counts any JSON answer from our health
+ * endpoint as "awake". In development the API is local, so it gives up fast.
+ */
+export const serverWaker = createWaker({
+  probe: async () => {
+    const res = await axios.get(`${api.defaults.baseURL}/health`, {
+      timeout: 20_000,
+      validateStatus: () => true,
+    });
+    return typeof res.data === 'object' && res.data !== null && 'success' in res.data;
+  },
+  maxWaitMs: import.meta.env.PROD ? 100_000 : 5_000,
+});
+
+/** Start waking the API without waiting (called once at startup). */
+export function warmUpServer() {
+  void serverWaker.whenAwake();
+}
+
+/** Hold requests until the API is up, then attach the JWT, if there is one. */
+api.interceptors.request.use(async (config) => {
+  if (!serverWaker.settled) {
+    // Only mention it if the wait is noticeable.
+    const notice = setTimeout(() => announceWaking(true), 2_500);
+    try {
+      await serverWaker.whenAwake();
+    } finally {
+      clearTimeout(notice);
+      announceWaking(false);
+    }
+  }
   const token = getToken();
   if (token) config.headers.set('Authorization', `Bearer ${token}`);
   return config;
+});
+
+api.interceptors.response.use((response) => {
+  serverWaker.markAwake();
+  return response;
 });
 
 /**

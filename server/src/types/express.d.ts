@@ -6,6 +6,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: Role;
+  /** Public demo account: read-only admin / photo-less citizen, synthetic data only. */
+  isDemo: boolean;
 }
 
 declare global {
